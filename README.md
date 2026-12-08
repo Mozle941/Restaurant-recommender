@@ -53,6 +53,16 @@ python -m uvicorn app.main:app --reload
 The API is available at [http://localhost:8000](http://localhost:8000).  
 Interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs).
 
+## Local development with Docker Compose
+
+Docker Compose starts the FastAPI app and PostgreSQL, waits for the database healthcheck, and mounts the project into the app container for reload-on-change development. The Compose configuration supplies local development credentials; do not reuse them in production.
+
+```bash
+docker compose up --build
+```
+
+The API is available at [http://localhost:8000](http://localhost:8000), with interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs). Stop the stack with `Ctrl+C`; run `docker compose down` to remove the containers. The PostgreSQL data volume is preserved. To delete that local database data as well, run `docker compose down -v`.
+
 ## Endpoints
 
 | Method | Path                               | Description                           |

@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -15,7 +16,18 @@ from app.hybrid import HybridScorer
 from app.geospatial import filter_by_distance
 from app.seed_data import init_db, create_seed_data
 
-app = FastAPI(title="Restaurant Recommender", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        init_db()
+        create_seed_data()
+    except Exception as exc:
+        import warnings
+        warnings.warn(f"Database initialization skipped: {exc}")
+    yield
+
+
+app = FastAPI(title="Restaurant Recommender", version="0.1.0", lifespan=lifespan)
 
 _scorer = HybridScorer()
 _svd_cache: tuple = (None, None)
@@ -27,16 +39,6 @@ def _get_svd(db: Session):
     if _svd_cache[0] != count:
         _svd_cache = (count, train_svd(db))
     return _svd_cache[1]
-
-
-@app.on_event("startup")
-def on_startup():
-    try:
-        init_db()
-        create_seed_data()
-    except Exception as exc:
-        import warnings
-        warnings.warn(f"Database initialization skipped: {exc}")
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
