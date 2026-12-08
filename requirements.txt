@@ -1,6 +1,6 @@
 fastapi>=0.111,<1
 uvicorn[standard]>=0.29,<1
-sqlalchemy>=2.0,<3
+sqlalchemy>=2.0,<2.1
 psycopg2-binary>=2.9,<3
 scikit-learn>=1.4,<2
 scikit-surprise>=1.1,<2
