@@ -1,3 +1,4 @@
+import csv
 import os
 import tempfile
 
@@ -9,16 +10,15 @@ if os.environ.get("VERCEL") == "1" or os.environ.get("VERCEL_ENV"):
     )
 
 from surprise import Dataset, Reader, SVD
-from surprise.model_selection import train_test_split
-import numpy as np
-
 from sqlalchemy.orm import Session
-from app.models import Rating
+
 from app.database import SessionLocal
+from app.models import Rating
 
 
-def _build_survey_data(ratings: list[Rating]) -> list[tuple[int, int, float]]:
-    return [(r.user_id, r.restaurant_id, float(r.rating)) for r in ratings]
+def _build_survey_data(ratings: list[Rating]) -> list[tuple[str, str, float]]:
+    # Surprise's file reader parses user/item identifiers as strings.
+    return [(str(r.user_id), str(r.restaurant_id), float(r.rating)) for r in ratings]
 
 
 def train_svd(session: Session | None = None) -> SVD | None:
@@ -34,15 +34,31 @@ def train_svd(session: Session | None = None) -> SVD | None:
         return None
 
     data = _build_survey_data(ratings)
-    reader = Reader(rating_scale=(1, 5))
-    dataset = Dataset.load_from_folds([(data,)], reader=reader)
+    reader = Reader(line_format="user item rating", sep=",", rating_scale=(1, 5))
+    file_descriptor, ratings_path = tempfile.mkstemp(
+        prefix="restaurant-ratings-", suffix=".csv"
+    )
+    try:
+        with os.fdopen(file_descriptor, "w", newline="", encoding="utf-8") as ratings_file:
+            csv.writer(ratings_file).writerows(data)
 
-    svd = SVD(n_factors=50, n_epochs=20, random_state=42)
-    svd.fit(dataset.build_full_trainset())
-    return svd
+        dataset = Dataset.load_from_file(ratings_path, reader=reader)
+        svd = SVD(n_factors=50, n_epochs=20, random_state=42)
+        svd.fit(dataset.build_full_trainset())
+        return svd
+    finally:
+        try:
+            os.unlink(ratings_path)
+        except FileNotFoundError:
+            pass
 
 
-def predict_rating(svd: SVD | None, user_id: int, restaurant_id: int, global_mean: float = 3.0) -> float:
+def predict_rating(
+    svd: SVD | None,
+    user_id: int,
+    restaurant_id: int,
+    global_mean: float = 3.0,
+) -> float:
     """Return predicted rating (1–5) for a (user, restaurant) pair.
 
     Falls back to *global_mean* when no model is available.
@@ -50,7 +66,7 @@ def predict_rating(svd: SVD | None, user_id: int, restaurant_id: int, global_mea
     if svd is None:
         return global_mean
     try:
-        pred = svd.predict(uid=user_id, iid=restaurant_id, r_ui=None)
+        pred = svd.predict(uid=str(user_id), iid=str(restaurant_id), r_ui=None)
         return float(pred.est)
     except Exception:
         return global_mean

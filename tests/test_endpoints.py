@@ -113,3 +113,24 @@ class TestGetRestaurant:
     def test_get_restaurant_not_found(self, client):
         resp = client.get("/restaurants/999")
         assert resp.status_code == 404
+
+
+class TestCollaborativeModel:
+    def test_train_svd_from_database_ratings(self):
+        from app.collaborative import predict_rating, train_svd
+        from app.models import Rating
+        from tests.conftest import TestSessionLocal
+
+        db = TestSessionLocal()
+        try:
+            db.add_all([
+                Rating(user_id=1, restaurant_id=1, rating=4),
+                Rating(user_id=1, restaurant_id=2, rating=5),
+            ])
+            db.commit()
+            model = train_svd(db)
+            assert model is not None
+            prediction = predict_rating(model, user_id=1, restaurant_id=1)
+            assert 1 <= prediction <= 5
+        finally:
+            db.close()
