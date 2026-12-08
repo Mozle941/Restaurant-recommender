@@ -1,3 +1,13 @@
+import os
+import tempfile
+
+# scikit-surprise creates its built-in dataset directory during import. Vercel's
+# function home is read-only, so direct its data folder to writable /tmp.
+if os.environ.get("VERCEL") == "1" or os.environ.get("VERCEL_ENV"):
+    os.environ.setdefault(
+        "SURPRISE_DATA_FOLDER", os.path.join(tempfile.gettempdir(), "surprise_data")
+    )
+
 from surprise import Dataset, Reader, SVD
 from surprise.model_selection import train_test_split
 import numpy as np
