@@ -102,6 +102,8 @@ body {
 }
 
 .nav-icon { font-size: 1.2rem; width: 24px; text-align: center; }
+.user-icon { display: inline-block; width: 1em; height: 1em; flex: none; vertical-align: -0.15em; }
+.nav-icon .user-icon { width: 20px; height: 20px; vertical-align: middle; }
 
 .sidebar-footer {
     padding: 16px 20px;
