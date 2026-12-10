@@ -18,43 +18,59 @@
 </head>
 <body>
     <div class="app-container">
-        <aside class="sidebar">
+        <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation" hidden></button>
+        <aside class="sidebar" id="app-sidebar" aria-label="Primary navigation">
+            <div class="sidebar-drag-handle" aria-hidden="true"><span></span></div>
             <div class="sidebar-brand">
-                <h1><span class="brand-mark" aria-hidden="true">🍴</span><span>FlavorMatch</span></h1>
+                <h1><span class="brand-mark" aria-hidden="true">🍴</span><span class="sidebar-brand-name">FlavorMatch</span></h1>
                 <p>Find a table worth remembering</p>
+                <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
+                    <svg class="sidebar-toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>
+                </button>
+                <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close navigation menu" title="Close navigation menu">×</button>
             </div>
             <nav class="sidebar-nav" aria-label="Main navigation">
-                <button class="cta-btn" id="cta-match" type="button">Find My Next Match</button>
-                <button class="nav-item active" data-tab="recommendations" id="nav-recs" type="button" aria-current="page">
+                <span class="sidebar-nav-pill sidebar-active-pill" aria-hidden="true"></span>
+                <span class="sidebar-nav-pill sidebar-hover-pill" aria-hidden="true"></span>
+                <button class="cta-btn" id="cta-match" type="button" aria-label="Find my next match" title="Find my next match"><span class="cta-icon" aria-hidden="true">✦</span><span>Find My Next Match</span></button>
+                <div class="sidebar-group" role="group" aria-labelledby="sidebar-discover-label">
+                    <h2 class="sidebar-section-label" id="sidebar-discover-label">Discover</h2>
+                    <button class="nav-item active" data-tab="recommendations" id="nav-recs" type="button" aria-current="page" aria-label="Recommendations" title="Recommendations">
                     <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></span>
                     <span class="lbl-full">Recommendations</span><span class="lbl-short" aria-hidden="true">Matches</span>
                 </button>
-                <button class="nav-item" data-tab="browse" id="nav-browse" type="button">
+                    <button class="nav-item" data-tab="browse" id="nav-browse" type="button" aria-label="Browse restaurants" title="Browse restaurants">
                     <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/><path d="M8 11h6"/></svg></span>
                     <span class="lbl-full">Browse Restaurants</span><span class="lbl-short" aria-hidden="true">Search</span>
                 </button>
-                <button class="nav-item" data-tab="map" id="nav-map" type="button">
+                    <button class="nav-item" data-tab="map" id="nav-map" type="button" aria-label="Map view" title="Map view">
                     <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg></span>
                     <span class="lbl-full">Map View</span><span class="lbl-short" aria-hidden="true">Map</span>
                 </button>
-                <button class="nav-item" data-tab="preferences" id="nav-prefs" type="button">
+                </div>
+                <div class="sidebar-group" role="group" aria-labelledby="sidebar-profile-label">
+                    <h2 class="sidebar-section-label" id="sidebar-profile-label">Your profile</h2>
+                    <button class="nav-item" data-tab="preferences" id="nav-prefs" type="button" aria-label="My preferences" title="My preferences">
                     <span class="nav-icon" aria-hidden="true"><svg class="user-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z"/><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z"/></svg></span>
                     <span class="lbl-full">My Preferences</span><span class="lbl-short" aria-hidden="true">Profile</span>
                 </button>
-                <button class="nav-item" data-tab="about" id="nav-about" type="button">
+                    <button class="nav-item" data-tab="about" id="nav-about" type="button" aria-label="About FlavorMatch" title="About FlavorMatch">
                     <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>
                     <span class="lbl-full">About FlavorMatch</span>
                 </button>
+                </div>
             </nav>
-            <div class="sidebar-footer">Thoughtful picks, better meals.</div>
+            <div class="sidebar-footer"><span class="sidebar-footer-note">Thoughtful picks, better meals.</span><span class="shortcut-hint"><kbd>⌘</kbd>/<kbd>Ctrl</kbd> <kbd>B</kbd> to toggle</span></div>
         </aside>
 
         <main class="main-content">
-            <header class="topbar">
-                <div class="topbar-top">
-                    <div class="brand">
-                        <span class="brand-name">FlavorMatch <span aria-hidden="true">🍴</span></span>
-                        <span class="brand-sub">Restaurant Recommendations</span>
+                <header class="topbar">
+                    <div class="topbar-top">
+                        <div class="brand">
+                        <button class="mobile-menu-button" id="sidebar-open" type="button" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation menu" title="Open navigation menu">
+                            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+                        </button>
+                        <span class="brand-copy"><span class="brand-name">FlavorMatch <span aria-hidden="true">🍴</span></span><span class="brand-sub">Restaurant Recommendations</span></span>
                     </div>
                     <div class="user-selector">
                         <span class="avatar" id="user-avatar" aria-hidden="true">

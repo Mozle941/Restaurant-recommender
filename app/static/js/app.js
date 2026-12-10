@@ -906,6 +906,20 @@ function updateMapMarkers() {
     fitMapBounds();
 }
 
+function moveSidebarPill(pill, item) {
+    const nav = $('.sidebar-nav');
+    if (!pill || !item || !nav) return;
+    const navRect = nav.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    pill.style.width = `${itemRect.width}px`;
+    pill.style.height = `${itemRect.height}px`;
+    pill.style.transform = `translate3d(${itemRect.left - navRect.left}px, ${itemRect.top - navRect.top}px, 0)`;
+}
+
+function updateSidebarActivePill() {
+    moveSidebarPill($('.sidebar-active-pill'), $('.sidebar-nav .nav-item.active'));
+}
+
 // ── Tab switching ──────────────────────────────────────────────────────────
 function switchTab(tab) {
     state.activeTab = tab;
@@ -935,6 +949,7 @@ function switchTab(tab) {
         if (item === navItem) item.setAttribute('aria-current', 'page');
         else item.removeAttribute('aria-current');
     });
+    requestAnimationFrame(updateSidebarActivePill);
 
     if (tab === 'browse' && state.browseRestaurants.length === 0) {
         loadAllRestaurants();
@@ -974,11 +989,167 @@ function toggleTheme() {
 
 // ── Init ───────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+    const sidebar = $('#app-sidebar');
+    const sidebarToggle = $('#sidebar-toggle');
+    const sidebarCloseButton = $('#sidebar-close');
+    const sidebarOpenButton = $('#sidebar-open');
+    const sidebarBackdrop = $('#sidebar-backdrop');
+    const mainContent = $('.main-content');
+    const mobileViewport = window.matchMedia('(max-width: 767px)');
+
+    function setSidebarCollapsed(collapsed, persist = true) {
+        sidebar.classList.toggle('is-collapsed', collapsed);
+        sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+        const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        sidebarToggle.setAttribute('aria-label', label);
+        sidebarToggle.title = label;
+        if (persist) {
+            try { localStorage.setItem('fm-sidebar-collapsed', String(collapsed)); } catch (error) {}
+        }
+        requestAnimationFrame(updateSidebarActivePill);
+    }
+
+    function setMobileDrawerOpen(open, returnFocus = false, focusFirst = true) {
+        if (!mobileViewport.matches) return;
+        sidebar.classList.toggle('is-mobile-open', open);
+        sidebar.classList.remove('is-dragging');
+        sidebar.style.removeProperty('transform');
+        sidebarBackdrop.style.removeProperty('opacity');
+        sidebarBackdrop.hidden = !open;
+        sidebar.setAttribute('aria-hidden', String(!open));
+        sidebar.inert = !open;
+        mainContent.inert = open;
+        sidebarOpenButton.setAttribute('aria-expanded', String(open));
+        const label = open ? 'Close navigation menu' : 'Open navigation menu';
+        sidebarOpenButton.setAttribute('aria-label', label);
+        sidebarOpenButton.title = label;
+        document.body.classList.toggle('sidebar-drawer-open', open);
+        if (open && focusFirst) {
+            requestAnimationFrame(() => $('.sidebar-nav .nav-item.active')?.focus({ preventScroll: true }));
+        } else if (!open && returnFocus) {
+            sidebarOpenButton.focus({ preventScroll: true });
+        }
+        requestAnimationFrame(updateSidebarActivePill);
+    }
+
+    function syncSidebarViewport() {
+        sidebar.classList.remove('is-dragging');
+        sidebar.style.removeProperty('transform');
+        sidebarBackdrop.style.removeProperty('opacity');
+        if (mobileViewport.matches) {
+            const open = sidebar.classList.contains('is-mobile-open');
+            sidebar.setAttribute('aria-hidden', String(!open));
+            sidebar.inert = !open;
+            mainContent.inert = open;
+            sidebarBackdrop.hidden = !open;
+            sidebarOpenButton.setAttribute('aria-expanded', String(open));
+            const label = open ? 'Close navigation menu' : 'Open navigation menu';
+            sidebarOpenButton.setAttribute('aria-label', label);
+            sidebarOpenButton.title = label;
+            document.body.classList.toggle('sidebar-drawer-open', open);
+        } else {
+            sidebar.classList.remove('is-mobile-open');
+            sidebar.removeAttribute('aria-hidden');
+            sidebar.inert = false;
+            mainContent.inert = false;
+            sidebarBackdrop.hidden = true;
+            sidebarOpenButton.setAttribute('aria-expanded', 'false');
+            sidebarOpenButton.setAttribute('aria-label', 'Open navigation menu');
+            sidebarOpenButton.title = 'Open navigation menu';
+            document.body.classList.remove('sidebar-drawer-open');
+        }
+        requestAnimationFrame(updateSidebarActivePill);
+    }
+
+    try {
+        setSidebarCollapsed(localStorage.getItem('fm-sidebar-collapsed') === 'true', false);
+    } catch (error) {
+        setSidebarCollapsed(false, false);
+    }
+    syncSidebarViewport();
+    mobileViewport.addEventListener('change', syncSidebarViewport);
+    sidebarToggle.addEventListener('click', () => {
+        if (mobileViewport.matches) setMobileDrawerOpen(false, true);
+        else setSidebarCollapsed(!sidebar.classList.contains('is-collapsed'));
+    });
+    sidebarCloseButton.addEventListener('click', () => setMobileDrawerOpen(false, true));
+    sidebarOpenButton.addEventListener('click', () => setMobileDrawerOpen(true));
+    sidebarBackdrop.addEventListener('click', () => setMobileDrawerOpen(false, true));
+
+    const sidebarNav = $('.sidebar-nav');
+    const hoverPill = $('.sidebar-hover-pill');
+    const showHoverPill = item => {
+        moveSidebarPill(hoverPill, item);
+        hoverPill.classList.add('is-visible');
+    };
+    $$('.sidebar-nav .nav-item').forEach(item => {
+        item.addEventListener('pointerenter', () => showHoverPill(item));
+        item.addEventListener('focus', () => showHoverPill(item));
+    });
+    sidebarNav.addEventListener('pointerleave', () => hoverPill.classList.remove('is-visible'));
+    sidebarNav.addEventListener('scroll', updateSidebarActivePill, { passive: true });
+    sidebarNav.addEventListener('focusout', event => {
+        if (!sidebarNav.contains(event.relatedTarget)) hoverPill.classList.remove('is-visible');
+    });
+    window.addEventListener('resize', updateSidebarActivePill);
+    sidebar.addEventListener('transitionend', event => {
+        if (event.target === sidebar && ['width', 'flex-basis', 'transform'].includes(event.propertyName)) updateSidebarActivePill();
+    });
+    requestAnimationFrame(updateSidebarActivePill);
+
+    let drawerGesture = null;
+    document.addEventListener('touchstart', event => {
+        if (!mobileViewport.matches || !event.touches.length) return;
+        const touch = event.touches[0];
+        const isOpen = sidebar.classList.contains('is-mobile-open');
+        const beganInside = sidebar.contains(event.target);
+        if (isOpen && beganInside) {
+            drawerGesture = { startX: touch.clientX, startY: touch.clientY, startOffset: 0, width: sidebar.getBoundingClientRect().width, beganInside: true };
+            sidebar.classList.add('is-dragging');
+        } else if (!isOpen && touch.clientX <= 24) {
+            const width = sidebar.getBoundingClientRect().width;
+            drawerGesture = { startX: touch.clientX, startY: touch.clientY, startOffset: -width, width, beganInside: false };
+            sidebar.classList.add('is-dragging');
+            sidebarBackdrop.hidden = false;
+            sidebarBackdrop.style.opacity = '0';
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', event => {
+        if (!drawerGesture || !event.touches.length) return;
+        const touch = event.touches[0];
+        const deltaX = touch.clientX - drawerGesture.startX;
+        const deltaY = touch.clientY - drawerGesture.startY;
+        if (Math.abs(deltaX) <= Math.abs(deltaY)) return;
+        event.preventDefault();
+        const offset = Math.max(-drawerGesture.width, Math.min(0, drawerGesture.startOffset + deltaX));
+        const progress = 1 + offset / drawerGesture.width;
+        sidebar.style.transform = `translate3d(${offset}px,0,0)`;
+        sidebarBackdrop.hidden = false;
+        sidebarBackdrop.style.opacity = String(progress);
+    }, { passive: false });
+
+    function finishDrawerGesture(event) {
+        if (!drawerGesture) return;
+        const touch = event.changedTouches?.[0];
+        const deltaX = touch ? touch.clientX - drawerGesture.startX : 0;
+        const offset = Math.max(-drawerGesture.width, Math.min(0, drawerGesture.startOffset + deltaX));
+        const open = offset > -drawerGesture.width / 2;
+        const beganInside = drawerGesture.beganInside;
+        drawerGesture = null;
+        setMobileDrawerOpen(open, !open && beganInside, false);
+    }
+    document.addEventListener('touchend', finishDrawerGesture, { passive: true });
+    document.addEventListener('touchcancel', finishDrawerGesture, { passive: true });
+
     renderQuickFilters();
     updateThemeToggle();
 
     $$('.nav-item').forEach(item => {
-        item.addEventListener('click', () => switchTab(item.dataset.tab));
+        item.addEventListener('click', () => {
+            switchTab(item.dataset.tab);
+            if (mobileViewport.matches) setMobileDrawerOpen(false, true);
+        });
     });
 
     $('#user-select').addEventListener('change', async (e) => {
@@ -994,6 +1165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('#theme-toggle').addEventListener('click', toggleTheme);
     $('#cta-match').addEventListener('click', () => {
         switchTab('recommendations');
+        if (mobileViewport.matches) setMobileDrawerOpen(false, true);
         if (state.recommendations.length) showRestaurantDetail(state.recommendations[0].id);
         else toast('Your recommendations are still loading.');
     });
@@ -1032,7 +1204,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     document.addEventListener('keydown', (event) => {
+        const shortcutTarget = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]');
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'b' && !shortcutTarget) {
+            event.preventDefault();
+            if (mobileViewport.matches) setMobileDrawerOpen(!sidebar.classList.contains('is-mobile-open'));
+            else setSidebarCollapsed(!sidebar.classList.contains('is-collapsed'));
+            return;
+        }
         if (event.key !== 'Escape') return;
+        if (mobileViewport.matches && sidebar.classList.contains('is-mobile-open')) setMobileDrawerOpen(false, true);
         if (regOverlay.classList.contains('active')) closeRegisterModal();
         if ($('#modal-overlay').classList.contains('active')) {
             $('#modal-overlay').classList.remove('active');
