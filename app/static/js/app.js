@@ -336,10 +336,15 @@ async function selectUser(userId) {
     if ($('#featured')) $('#featured').hidden = true;
 
     const loc = $('#user-location');
-    if (state.currentUser.latitude && state.currentUser.longitude) {
-        loc.textContent = `📍 ${state.currentUser.latitude.toFixed(4)}, ${state.currentUser.longitude.toFixed(4)}`;
+    if (state.currentUser.latitude != null && state.currentUser.longitude != null) {
+        const placeName = $('meta[name="location-label"]')?.content.trim() || 'Current location';
+        loc.textContent = `📍 ${placeName}`;
+        loc.setAttribute('aria-label', `Location: ${placeName}`);
+        loc.title = `Location: ${placeName}`;
     } else {
         loc.textContent = '📍 Location not set';
+        loc.setAttribute('aria-label', 'Location not set');
+        loc.removeAttribute('title');
     }
 
     // Reset pagination on user change
