@@ -27,6 +27,8 @@ const state = {
     mapInitialized: false,
 
     activeTab: 'recommendations',
+    searchQuery: '',
+    quickFilters: new Set(),
 };
 
 // ── Leaflet map instance ──────────────────────────────────────────────────
@@ -49,6 +51,52 @@ async function api(url, options = {}) {
         throw new Error(err.detail || `HTTP ${resp.status}`);
     }
     return resp.json();
+}
+
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[char]));
+}
+
+function gradientIndex(value) {
+    return [...String(value || 'FlavorMatch')].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
+}
+
+function distanceKm(restaurant) {
+    const user = state.currentUser;
+    if (!user || user.latitude == null || user.longitude == null || restaurant.latitude == null || restaurant.longitude == null) return null;
+    const radians = (degrees) => degrees * Math.PI / 180;
+    const dLat = radians(restaurant.latitude - user.latitude);
+    const dLon = radians(restaurant.longitude - user.longitude);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(radians(user.latitude)) * Math.cos(radians(restaurant.latitude)) * Math.sin(dLon / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(a));
+}
+
+function formatDistance(restaurant) {
+    const distance = distanceKm(restaurant);
+    if (distance == null) return '';
+    return distance < 1 ? `${Math.round(distance * 1000)} m away` : `${distance.toFixed(1)} km away`;
+}
+
+const QUICK_FILTERS = [
+    { id: 'strong', label: 'Strong match (70%+)' },
+    { id: 'cuisine', label: 'Your cuisines' },
+    { id: 'diet', label: 'Your dietary needs' },
+    { id: 'budget', label: 'Budget ($–$$)' },
+    { id: 'near', label: 'Under 3 km' },
+];
+
+function matchesQuickFilter(filterId, restaurant) {
+    const cuisines = state.prefs.preferred_cuisines || [];
+    const diets = (state.prefs.dietary_restrictions || []).map((item) => item.toLowerCase());
+    const tags = (restaurant.dietary_tags || []).map((item) => String(item).toLowerCase());
+    if (filterId === 'strong') return (restaurant.score || 0) >= 0.7;
+    if (filterId === 'cuisine') return cuisines.includes(restaurant.cuisine_type);
+    if (filterId === 'diet') return tags.some((tag) => diets.includes(tag));
+    if (filterId === 'budget') return ['$','$$'].includes(restaurant.price_tier);
+    if (filterId === 'near') return (distanceKm(restaurant) ?? Infinity) < 3;
+    return true;
 }
 
 // ── Toast ──────────────────────────────────────────────────────────────────
@@ -120,50 +168,142 @@ function renderStars(rating, interactive = false, containerId = null) {
 function createRestaurantCard(r, showScore) {
     const card = document.createElement('div');
     card.className = 'restaurant-card';
-    card.style.animationDelay = `0s`;
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `${r.name}, ${r.cuisine_type}, ${r.price_tier}. View details`);
+    card._restaurant = r;
+    card.dataset.search = [r.name, r.cuisine_type, r.price_tier, ...(r.dietary_tags || [])].join(' ').toLowerCase();
 
     const scorePct = showScore ? Math.round((r.score || 0) * 100) : null;
     const barClass = scorePct >= 70 ? 'high' : scorePct >= 40 ? 'mid' : 'low';
-
-    let footerHtml;
-    if (showScore && scorePct !== null) {
-        footerHtml = `
-            <div class="score-bar-container">
-                <span style="font-size:0.75rem;color:#6b7280;font-weight:600;">Score</span>
-                <div class="score-bar-track">
-                    <div class="score-bar-fill ${barClass}" style="width:${scorePct}%"></div>
-                </div>
-                <span style="font-size:0.75rem;font-weight:700;color:var(--text);min-width:36px;text-align:right;">${scorePct}%</span>
-            </div>
-        `;
-    } else {
-        const desc = (r.description || '').length > 80
-            ? r.description.slice(0, 80) + '…'
-            : (r.description || '');
-        footerHtml = `<span style="font-size:0.8rem;color:#6b7280;">${desc}</span>`;
-    }
-
+    const initials = escapeHtml((r.name || '?').trim().charAt(0).toUpperCase());
+    const tagsHtml = (r.dietary_tags || []).map((tag) => `<span class="tag diet">${escapeHtml(tag)}</span>`).join('');
+    const rating = r.average_rating ? `★ ${r.average_rating.toFixed(1)}` : 'Not rated yet';
+    const distance = formatDistance(r);
     card.innerHTML = `
-        <div class="restaurant-card-top">
-            <div class="restaurant-name">
-                <span>${r.name}</span>
-                <span class="price-tier">${r.price_tier}</span>
-            </div>
-            <span class="restaurant-cuisine">🍳 ${r.cuisine_type}</span>
-            <div class="restaurant-meta">
-                <span style="font-size:0.8rem;color:#6b7280;">★ ${r.average_rating ? r.average_rating.toFixed(1) : '—'}</span>
-                <span style="font-size:0.8rem;color:#6b7280;">📍 ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}</span>
-            </div>
+        <div class="media g${gradientIndex(r.cuisine_type)}" aria-hidden="true">
+            <span class="media-initial">${initials}</span>
+            ${scorePct !== null ? `<span class="match-badge">${scorePct}% Match</span>` : ''}
         </div>
-        <div class="restaurant-tags">
-            ${(r.dietary_tags || []).map(t => `<span class="tag diet">${t}</span>`).join('')}
-            <span class="tag cuisine">${r.cuisine_type}</span>
+        <div class="card-body">
+            <div class="restaurant-name"><span>${escapeHtml(r.name)}</span><span class="price-tier">${escapeHtml(r.price_tier)}</span></div>
+            <div class="restaurant-meta"><span class="rating">${rating}</span><span class="restaurant-cuisine">${escapeHtml(r.cuisine_type)}</span></div>
+            <div class="restaurant-tags">${tagsHtml}<span class="tag cuisine">${escapeHtml(r.cuisine_type)}</span></div>
+            ${distance ? `<span class="distance">📍 ${distance}</span>` : ''}
+            ${!showScore && r.description ? `<p class="desc">${escapeHtml(r.description.length > 100 ? `${r.description.slice(0, 100)}…` : r.description)}</p>` : ''}
         </div>
-        <div class="restaurant-card-footer">${footerHtml}</div>
+        <div class="restaurant-card-footer">
+            ${scorePct !== null ? `<div class="score-bar-container"><span class="score-label">Match</span><div class="score-bar-track"><div class="score-bar-fill ${barClass}" style="width:${scorePct}%"></div></div><span class="score-value">${scorePct}%</span></div>` : `<span class="distance">${escapeHtml(r.price_tier || 'Restaurant')}</span>`}
+        </div>
     `;
 
-    card.addEventListener('click', () => showRestaurantDetail(r.id));
+    const openDetails = () => showRestaurantDetail(r.id);
+    card.addEventListener('click', openDetails);
+    card.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openDetails();
+        }
+    });
     return card;
+}
+
+function renderFeaturedRestaurant() {
+    const container = $('#featured');
+    const restaurant = state.recommendations[0];
+    if (!container) return;
+    container.innerHTML = '';
+    if (!restaurant) {
+        container.hidden = true;
+        return;
+    }
+
+    const scorePct = Math.round((restaurant.score || 0) * 100);
+    const initials = escapeHtml((restaurant.name || '?').trim().charAt(0).toUpperCase());
+    const rating = restaurant.average_rating ? `★ ${restaurant.average_rating.toFixed(1)}` : 'Not rated yet';
+    const distance = formatDistance(restaurant);
+    const hero = document.createElement('article');
+    hero.className = 'hero-card';
+    hero.innerHTML = `
+        <div class="media g${gradientIndex(restaurant.cuisine_type)}" aria-hidden="true">
+            <span class="media-initial">${initials}</span><span class="match-badge">${scorePct}% Flavor Match</span>
+        </div>
+        <div class="hero-body">
+            <div class="hero-top"><div><h3 class="hero-title">${escapeHtml(restaurant.name)}</h3><div class="restaurant-meta"><span class="rating">${rating}</span><span>${escapeHtml(restaurant.cuisine_type)}</span><span>${escapeHtml(restaurant.price_tier)}</span></div></div><div class="hero-pct">${scorePct}%<small>Match</small></div></div>
+            ${restaurant.description ? `<p class="why">${escapeHtml(restaurant.description)}</p>` : ''}
+            ${distance ? `<span class="distance">📍 ${distance}</span>` : ''}
+            <div class="hero-actions"><button type="button" class="btn btn-primary">View details</button></div>
+        </div>`;
+    hero.querySelector('button').addEventListener('click', () => showRestaurantDetail(restaurant.id));
+    container.appendChild(hero);
+    container.hidden = false;
+}
+
+function renderQuickFilters() {
+    const container = $('#quick-filters');
+    if (!container) return;
+    container.innerHTML = '';
+    QUICK_FILTERS.forEach(({ id, label }) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip quick-filter';
+        chip.textContent = label;
+        chip.setAttribute('aria-pressed', String(state.quickFilters.has(id)));
+        chip.classList.toggle('selected', state.quickFilters.has(id));
+        chip.addEventListener('click', () => {
+            if (state.quickFilters.has(id)) state.quickFilters.delete(id);
+            else state.quickFilters.add(id);
+            chip.classList.toggle('selected', state.quickFilters.has(id));
+            chip.setAttribute('aria-pressed', String(state.quickFilters.has(id)));
+            applyRestaurantFilters();
+        });
+        container.appendChild(chip);
+    });
+}
+
+function applyRestaurantFilters() {
+    const query = state.searchQuery.trim().toLowerCase();
+    const topMatch = state.recommendations[0];
+    const showFeatured = !!topMatch && !query && state.quickFilters.size === 0;
+    const featured = $('#featured');
+    if (featured) featured.hidden = !showFeatured;
+
+    const recContainer = $('#recs-content');
+    const recCards = [...(recContainer?.querySelectorAll('.restaurant-card') || [])];
+    let recVisible = 0;
+    recCards.forEach((card) => {
+        const restaurant = card._restaurant;
+        const queryMatch = !query || card.dataset.search.includes(query);
+        const quickMatch = [...state.quickFilters].every((id) => matchesQuickFilter(id, restaurant));
+        const isFeaturedCard = showFeatured && topMatch && String(restaurant.id) === String(topMatch.id);
+        card.hidden = !(queryMatch && quickMatch) || isFeaturedCard;
+        if (!card.hidden) recVisible += 1;
+    });
+    toggleFilterEmptyState(recContainer, recCards.length > 0 && recVisible === 0 && !showFeatured, 'No picks match those filters. Try changing your search or selections.');
+
+    const browseContainer = $('#browse-content');
+    const browseCards = [...(browseContainer?.querySelectorAll('.restaurant-card') || [])];
+    let browseVisible = 0;
+    browseCards.forEach((card) => {
+        card.hidden = !!query && !card.dataset.search.includes(query);
+        if (!card.hidden) browseVisible += 1;
+    });
+    toggleFilterEmptyState(browseContainer, browseCards.length > 0 && !!query && browseVisible === 0, 'No restaurants match that search. Try another name, cuisine, or tag.');
+}
+
+function toggleFilterEmptyState(container, shouldShow, message) {
+    if (!container) return;
+    let empty = container.querySelector('.filter-empty');
+    if (!shouldShow) {
+        if (empty) empty.remove();
+        return;
+    }
+    if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'empty-state filter-empty';
+        empty.innerHTML = `<div class="empty-icon" aria-hidden="true">⌕</div><h3>No matches</h3><p>${escapeHtml(message)}</p>`;
+        container.appendChild(empty);
+    }
 }
 
 // ── Load users ─────────────────────────────────────────────────────────────
@@ -172,7 +312,7 @@ async function loadUsers() {
         state.users = await api('/users');
         const sel = $('#user-select');
         sel.innerHTML = '<option value="">— Select a user —</option>' +
-            state.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+            state.users.map(u => `<option value="${u.id}">${escapeHtml(u.name)}</option>`).join('');
         if (state.users.length > 0) {
             sel.value = state.users[0].id;
             await selectUser(state.users[0].id);
@@ -187,6 +327,13 @@ async function selectUser(userId) {
     state.currentUserId = userId;
     state.currentUser = state.users.find(u => u.id === userId);
     if (!state.currentUser) return;
+
+    state.quickFilters.clear();
+    state.searchQuery = '';
+    const searchInput = $('#search-input');
+    if (searchInput) searchInput.value = '';
+    renderQuickFilters();
+    if ($('#featured')) $('#featured').hidden = true;
 
     const loc = $('#user-location');
     if (state.currentUser.latitude && state.currentUser.longitude) {
@@ -254,17 +401,22 @@ function renderPreferences() {
     sections.forEach(section => {
         const group = document.createElement('div');
         group.className = 'form-group';
-        group.innerHTML = `<label>${section.label}</label>`;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', section.label);
+        group.innerHTML = `<span class="group-label">${escapeHtml(section.label)}</span>`;
         const chipGroup = document.createElement('div');
         chipGroup.className = 'chip-group';
 
         section.options.forEach(opt => {
             const chip = document.createElement('button');
+            chip.type = 'button';
             chip.className = 'chip';
             if (state.prefs[section.key]?.includes(opt)) chip.classList.add('selected');
+            chip.setAttribute('aria-pressed', String(state.prefs[section.key]?.includes(opt) || false));
             chip.textContent = opt;
             chip.addEventListener('click', () => {
-                chip.classList.toggle('selected');
+                const selected = chip.classList.toggle('selected');
+                chip.setAttribute('aria-pressed', String(selected));
                 markPrefsDirty();
             });
             chipGroup.appendChild(chip);
@@ -277,10 +429,19 @@ function renderPreferences() {
     const saveBtn = document.createElement('button');
     saveBtn.className = 'btn btn-primary';
     saveBtn.id = 'save-prefs-btn';
-    saveBtn.innerHTML = '💾 Save Preferences';
+    saveBtn.textContent = 'Save preferences';
     saveBtn.disabled = true;
     saveBtn.addEventListener('click', savePreferences);
-    container.appendChild(saveBtn);
+    const saveRow = document.createElement('div');
+    saveRow.className = 'save-row';
+    saveRow.appendChild(saveBtn);
+    const status = document.createElement('span');
+    status.className = 'save-hint';
+    status.id = 'preferences-status';
+    status.setAttribute('role', 'status');
+    status.textContent = 'No changes yet';
+    saveRow.appendChild(status);
+    container.appendChild(saveRow);
 }
 
 let _prefsDirty = false;
@@ -288,6 +449,8 @@ function markPrefsDirty() {
     _prefsDirty = true;
     const btn = $('#save-prefs-btn');
     if (btn) btn.disabled = false;
+    const status = $('#preferences-status');
+    if (status) status.textContent = 'Unsaved changes';
 }
 
 async function savePreferences() {
@@ -313,13 +476,19 @@ async function savePreferences() {
         state.prefs = payload;
         toast('Preferences saved!');
         _prefsDirty = false;
+        renderQuickFilters();
+        const status = $('#preferences-status');
+        if (status) status.textContent = 'Saved';
         resetRecsPagination();
         await loadRecommendations();
         switchTab('recommendations');
     } catch (e) {
         toast('Failed to save: ' + e.message, 'error');
+        btn.disabled = false;
+        const status = $('#preferences-status');
+        if (status) status.textContent = 'Could not save changes';
     }
-    btn.innerHTML = '💾 Save Preferences';
+    btn.textContent = 'Save preferences';
 }
 
 // ── Load recommendations (paginated) ───────────────────────────────────────
@@ -333,6 +502,7 @@ async function loadRecommendations(append = false) {
 
     // Show loading on first load
     if (!append) {
+        if ($('#featured')) $('#featured').hidden = true;
         container.innerHTML = '<div class="loading"><div class="spinner"></div><span>Crunching data...</span></div>';
     } else {
         showLoadMore('recs');
@@ -349,6 +519,7 @@ async function loadRecommendations(append = false) {
             state.recommendations = data;
             container.innerHTML = '';
             if (data.length === 0) {
+                if ($('#featured')) $('#featured').hidden = true;
                 container.innerHTML = '<div class="empty-state"><div class="empty-icon">🍽️</div><h3>No recommendations found</h3><p>Try adjusting your preferences or location.</p></div>';
                 state.recsHasMore = false;
                 state.isLoadingRecs = false;
@@ -367,9 +538,12 @@ async function loadRecommendations(append = false) {
         state.recsHasMore = data.length >= RECS_PAGE_SIZE;
         state.recsOffset += data.length;
 
+        renderFeaturedRestaurant();
+        applyRestaurantFilters();
         ensureSentinel('recs');
     } catch (e) {
         if (!append) {
+            if ($('#featured')) $('#featured').hidden = true;
             container.innerHTML = `<div class="empty-state"><div class="empty-icon">😕</div><h3>No recommendations</h3><p>${e.message}</p></div>`;
         } else {
             toast('Failed to load more: ' + e.message, 'error');
@@ -424,6 +598,7 @@ async function loadAllRestaurants(append = false) {
         }
 
         state.browseOffset += data.length;
+        applyRestaurantFilters();
         ensureSentinel('browse');
     } catch (e) {
         if (!append) {
@@ -518,18 +693,18 @@ async function showRestaurantDetail(restaurantId) {
         const interactiveStars = renderStars(0, true, 'modal-stars');
 
         body.innerHTML = `
-            <p>${r.description || 'No description available.'}</p>
+            <p>${escapeHtml(r.description || 'No description available.')}</p>
             <div class="modal-detail-row">
                 <span class="modal-detail-label">Cuisine</span>
-                <span class="modal-detail-value">${r.cuisine_type}</span>
+                <span class="modal-detail-value">${escapeHtml(r.cuisine_type)}</span>
             </div>
             <div class="modal-detail-row">
                 <span class="modal-detail-label">Price Tier</span>
-                <span class="modal-detail-value">${r.price_tier}</span>
+                <span class="modal-detail-value">${escapeHtml(r.price_tier)}</span>
             </div>
             <div class="modal-detail-row">
                 <span class="modal-detail-label">Dietary Tags</span>
-                <span class="modal-detail-value">${(r.dietary_tags || []).join(', ') || 'None'}</span>
+                <span class="modal-detail-value">${escapeHtml((r.dietary_tags || []).join(', ') || 'None')}</span>
             </div>
             <div class="modal-detail-row">
                 <span class="modal-detail-label">Location</span>
@@ -565,6 +740,7 @@ async function showRestaurantDetail(restaurantId) {
                 });
                 toast('Rating submitted! 🎉');
                 overlay.classList.remove('active');
+                overlay.setAttribute('aria-hidden', 'true');
                 resetRecsPagination();
                 await loadRecommendations();
             } catch (e) {
@@ -573,6 +749,8 @@ async function showRestaurantDetail(restaurantId) {
         });
 
         overlay.classList.add('active');
+        overlay.setAttribute('aria-hidden', 'false');
+        $('#modal-close').focus();
     } catch (e) {
         toast('Failed to load restaurant: ' + e.message, 'error');
     }
@@ -753,6 +931,10 @@ function switchTab(tab) {
     const navItem = $(`#${navMap[tab]}`);
     if (section) section.classList.add('active');
     if (navItem) navItem.classList.add('active');
+    $$('.nav-item').forEach(item => {
+        if (item === navItem) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+    });
 
     if (tab === 'browse' && state.browseRestaurants.length === 0) {
         loadAllRestaurants();
@@ -770,8 +952,31 @@ function switchTab(tab) {
     }
 }
 
+function effectiveTheme() {
+    return document.documentElement.getAttribute('data-theme') ||
+        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+
+function updateThemeToggle() {
+    const button = $('#theme-toggle');
+    if (!button) return;
+    const dark = effectiveTheme() === 'dark';
+    button.setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} mode`);
+    button.querySelector('.dot-btn-label').textContent = dark ? 'Light' : 'Dark';
+}
+
+function toggleTheme() {
+    const nextTheme = effectiveTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    try { localStorage.setItem('fm-theme', nextTheme); } catch (error) {}
+    updateThemeToggle();
+}
+
 // ── Init ───────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+    renderQuickFilters();
+    updateThemeToggle();
+
     $$('.nav-item').forEach(item => {
         item.addEventListener('click', () => switchTab(item.dataset.tab));
     });
@@ -780,20 +985,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (e.target.value) await selectUser(parseInt(e.target.value));
     });
 
+    $('#search-input').addEventListener('input', (event) => {
+        state.searchQuery = event.target.value;
+        applyRestaurantFilters();
+    });
+    $('#filter-btn').addEventListener('click', () => switchTab('preferences'));
+    $('#view-map-link').addEventListener('click', () => switchTab('map'));
+    $('#theme-toggle').addEventListener('click', toggleTheme);
+    $('#cta-match').addEventListener('click', () => {
+        switchTab('recommendations');
+        if (state.recommendations.length) showRestaurantDetail(state.recommendations[0].id);
+        else toast('Your recommendations are still loading.');
+    });
+
     $('#modal-overlay').addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) e.target.classList.remove('active');
+        if (e.target === e.currentTarget) {
+            e.currentTarget.classList.remove('active');
+            e.currentTarget.setAttribute('aria-hidden', 'true');
+        }
     });
     $('#modal-close').addEventListener('click', () => {
         $('#modal-overlay').classList.remove('active');
+        $('#modal-overlay').setAttribute('aria-hidden', 'true');
     });
 
     // ── Register user modal
     const regOverlay = $('#register-overlay');
 
-    function openRegisterModal() { regOverlay.classList.add('active'); }
+    function openRegisterModal() {
+        regOverlay.classList.add('active');
+        regOverlay.setAttribute('aria-hidden', 'false');
+        $('#reg-name').focus();
+    }
     function closeRegisterModal() {
         regOverlay.classList.remove('active');
+        regOverlay.setAttribute('aria-hidden', 'true');
         $('#register-form').reset();
+        $('#btn-register').focus();
     }
 
     $('#btn-register').addEventListener('click', openRegisterModal);
@@ -801,6 +1029,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('#register-cancel').addEventListener('click', closeRegisterModal);
     regOverlay.addEventListener('click', (e) => {
         if (e.target === e.currentTarget) closeRegisterModal();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (regOverlay.classList.contains('active')) closeRegisterModal();
+        if ($('#modal-overlay').classList.contains('active')) {
+            $('#modal-overlay').classList.remove('active');
+            $('#modal-overlay').setAttribute('aria-hidden', 'true');
+        }
     });
 
     $('#register-form').addEventListener('submit', async (e) => {
@@ -817,7 +1054,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!name || !email) {
             toast('Name and email are required', 'error');
             btn.disabled = false;
-            btn.innerHTML = '✨ Create User';
+            btn.textContent = 'Create profile';
             return;
         }
 
@@ -832,7 +1069,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             state.users = await api('/users');
             const sel = $('#user-select');
             sel.innerHTML = '<option value="">— Select a user —</option>' +
-                state.users.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+                state.users.map(u => `<option value="${u.id}">${escapeHtml(u.name)}</option>`).join('');
             sel.value = user.id;
             await selectUser(user.id);
         } catch (e) {
@@ -840,7 +1077,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         btn.disabled = false;
-        btn.innerHTML = '✨ Create User';
+        btn.textContent = 'Create profile';
     });
 
     // Map toggle

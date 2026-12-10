@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Restaurant Recommender</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#cdb4db" />
+    <title>FlavorMatch — Restaurant Recommendations</title>
+    <script>
+        try {
+            const savedTheme = localStorage.getItem('fm-theme');
+            if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+        } catch (error) {}
+    </script>
     <link rel="stylesheet" href="/static/css/style.css" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
@@ -11,227 +18,155 @@
 </head>
 <body>
     <div class="app-container">
-
-        <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-brand">
-                <h1><span>🍽️</span><span>FlavorMatch</span></h1>
+                <h1><span class="brand-mark" aria-hidden="true">🍴</span><span>FlavorMatch</span></h1>
+                <p>Find a table worth remembering</p>
             </div>
-            <nav class="sidebar-nav">
-                <button class="nav-item active" data-tab="recommendations" id="nav-recs">
-                    <span class="nav-icon">🏆</span><span>Recommendations</span>
+            <nav class="sidebar-nav" aria-label="Main navigation">
+                <button class="cta-btn" id="cta-match" type="button">Find My Next Match</button>
+                <button class="nav-item active" data-tab="recommendations" id="nav-recs" type="button" aria-current="page">
+                    <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg></span>
+                    <span class="lbl-full">Recommendations</span><span class="lbl-short" aria-hidden="true">Matches</span>
                 </button>
-                <button class="nav-item" data-tab="map" id="nav-map">
-                    <span class="nav-icon">🗺️</span><span>Map View</span>
+                <button class="nav-item" data-tab="browse" id="nav-browse" type="button">
+                    <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/><path d="M8 11h6"/></svg></span>
+                    <span class="lbl-full">Browse Restaurants</span><span class="lbl-short" aria-hidden="true">Search</span>
                 </button>
-                <button class="nav-item" data-tab="preferences" id="nav-prefs">
-                    <span class="nav-icon"><svg class="user-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z" /><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z" /></svg></span><span>My Preferences</span>
+                <button class="nav-item" data-tab="map" id="nav-map" type="button">
+                    <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg></span>
+                    <span class="lbl-full">Map View</span><span class="lbl-short" aria-hidden="true">Map</span>
                 </button>
-                <button class="nav-item" data-tab="browse" id="nav-browse">
-                    <span class="nav-icon">🏪</span><span>All Restaurants</span>
+                <button class="nav-item" data-tab="preferences" id="nav-prefs" type="button">
+                    <span class="nav-icon" aria-hidden="true"><svg class="user-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z"/><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z"/></svg></span>
+                    <span class="lbl-full">My Preferences</span><span class="lbl-short" aria-hidden="true">Profile</span>
                 </button>
-                <button class="nav-item" data-tab="about" id="nav-about">
-                    <span class="nav-icon">ℹ️</span><span>About</span>
+                <button class="nav-item" data-tab="about" id="nav-about" type="button">
+                    <span class="nav-icon" aria-hidden="true"><svg class="nav-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>
+                    <span class="lbl-full">About FlavorMatch</span>
                 </button>
             </nav>
-            <div class="sidebar-footer">
-                Built with FastAPI · scikit-learn · Surprise
-            </div>
+            <div class="sidebar-footer">Thoughtful picks, better meals.</div>
         </aside>
 
-        <!-- Main -->
         <main class="main-content">
-
-            <!-- Top Bar -->
             <header class="topbar">
-                <div class="topbar-left">
+                <div class="topbar-top">
+                    <div class="brand">
+                        <span class="brand-name">FlavorMatch <span aria-hidden="true">🍴</span></span>
+                        <span class="brand-sub">Restaurant Recommendations</span>
+                    </div>
                     <div class="user-selector">
-                        <label for="user-select"><svg class="user-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z" /><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z" /></svg> User</label>
-                        <select id="user-select"></select>
-                        <button class="btn-register" id="btn-register" title="Register new user">➕</button>
+                        <span class="avatar" id="user-avatar" aria-hidden="true">
+                            <svg class="user-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z"/><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z"/></svg>
+                        </span>
+                        <label for="user-select" class="greet">Hi,</label>
+                        <select id="user-select" aria-label="Choose user"><option value="">Select a user</option></select>
+                        <button class="btn-register" id="btn-register" type="button" aria-label="Add a user" title="Add a user">＋</button>
                     </div>
                 </div>
-                <div class="location-badge" id="user-location">📍 Loading...</div>
+                <div class="topbar-mid">
+                    <div class="location-badge" id="user-location" role="status">📍 Loading location…</div>
+                    <button class="dot-btn" id="theme-toggle" type="button" aria-label="Switch to dark mode">
+                        <span class="dot-btn-label">Dark</span><span class="dot-btn-dot" aria-hidden="true"></span>
+                    </button>
+                </div>
+                <div class="search-container">
+                    <label class="search-bar">
+                        <span class="sr-only">Search restaurants by name, cuisine, or dietary tag</span>
+                        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>
+                        <input type="search" id="search-input" placeholder="Search restaurants, cuisines, or dietary needs" autocomplete="off" />
+                    </label>
+                    <button class="filter-pill" id="filter-btn" type="button" aria-label="Open preferences" title="Open preferences">
+                        <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="8" cy="6" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="11" cy="18" r="1.5"/></svg>
+                    </button>
+                </div>
             </header>
 
-            <!-- Content -->
             <div class="content-area">
-
-                <!-- Recommendations Section -->
-                <section class="section active" id="recs-section">
-                    <div class="section-header">
-                        <h2>🏆 Top Picks For You</h2>
-                        <p>Hybrid recommendations ranked by collaborative filtering and your preferences.</p>
+                <section class="section active" id="recs-section" aria-labelledby="recs-heading">
+                    <div class="filter-chips" id="quick-filters" role="group" aria-label="Quick recommendation filters"></div>
+                    <div id="featured" aria-label="Top match" hidden></div>
+                    <div class="list-head">
+                        <div><h2 id="recs-heading">Recommended For You</h2><p>Personalized picks shaped by your taste.</p></div>
+                        <button type="button" class="link-btn" id="view-map-link">View map <span aria-hidden="true">↗</span></button>
                     </div>
                     <div id="recs-content">
-                        <div class="loading"><div class="spinner"></div><span>Loading recommendations...</span></div>
+                        <div class="loading"><div class="spinner" aria-hidden="true"></div><span>Finding your next favorite…</span></div>
                     </div>
                 </section>
 
-                <!-- Map Section -->
-                <section class="section" id="map-section">
-                    <div class="section-header">
-                        <h2>🗺️ Restaurant Map</h2>
-                        <p>Explore restaurants near you. Click a marker for details.</p>
-                    </div>
+                <section class="section" id="map-section" aria-labelledby="map-heading">
+                    <div class="section-header"><h2 id="map-heading">Restaurant Map</h2><p>Explore nearby restaurants and open a marker for details.</p></div>
                     <div class="map-controls">
-                        <div class="map-toggle-group">
-                            <button class="map-toggle active" data-map-mode="recs" id="map-toggle-recs">
-                                🏆 Recommendations
-                            </button>
-                            <button class="map-toggle" data-map-mode="browse" id="map-toggle-browse">
-                                🏪 All Restaurants
-                            </button>
+                        <div class="map-toggle-group" role="group" aria-label="Map results">
+                            <button class="map-toggle active" data-map-mode="recs" id="map-toggle-recs" type="button">Top matches</button>
+                            <button class="map-toggle" data-map-mode="browse" id="map-toggle-browse" type="button">All restaurants</button>
                         </div>
-                        <div class="map-legend">
-                            <span class="legend-item"><span class="legend-dot" style="background:#3b82f6;"></span> You</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#059669;"></span> High</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#d97706;"></span> Medium</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#dc2626;"></span> Low</span>
+                        <div class="map-legend" aria-label="Map legend">
+                            <span class="legend-item"><span class="legend-dot dot-you"></span> You</span>
+                            <span class="legend-item"><span class="legend-dot dot-high"></span> Strong match</span>
+                            <span class="legend-item"><span class="legend-dot dot-mid"></span> Fair match</span>
+                            <span class="legend-item"><span class="legend-dot dot-low"></span> Weak match</span>
                         </div>
                     </div>
-                    <div class="map-container" id="map-container"></div>
+                    <div class="map-container" id="map-container" role="application" aria-label="Map of nearby restaurants"></div>
                 </section>
 
-                <!-- Preferences Section -->
-                <section class="section" id="prefs-section">
-                    <div class="section-header">
-                        <h2><svg class="user-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="#d13b2e"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z" /><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z" /></svg> My Preferences</h2>
-                        <p>Tell us what you love — cuisines, price range, and dietary needs.</p>
-                    </div>
-                    <div class="card" style="padding:24px;">
-                        <div class="preferences-form" id="preferences-content">
-                            <div class="loading"><div class="spinner"></div><span>Loading preferences...</span></div>
-                        </div>
-                    </div>
+                <section class="section" id="prefs-section" aria-labelledby="prefs-heading">
+                    <div class="section-header"><h2 id="prefs-heading"><svg class="user-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#d13b2e" aria-hidden="true"><path d="M12 2a5 5 0 1 1 -5 5l.005 -.217a5 5 0 0 1 4.995 -4.783z"/><path d="M14 14a5 5 0 0 1 5 5v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1a5 5 0 0 1 5 -5h4z"/></svg> My Preferences</h2><p>Tell us what you love—your picks get better with every detail.</p></div>
+                    <div class="card card-pad"><div class="preferences-form" id="preferences-content"><div class="loading"><div class="spinner" aria-hidden="true"></div><span>Loading preferences…</span></div></div></div>
                 </section>
 
-                <!-- Browse Section -->
-                <section class="section" id="browse-section">
-                    <div class="section-header">
-                        <h2>🏪 All Restaurants</h2>
-                        <p>Browse every restaurant in the catalog.</p>
-                    </div>
-                    <div id="browse-content">
-                        <div class="loading"><div class="spinner"></div><span>Loading restaurants...</span></div>
-                    </div>
+                <section class="section" id="browse-section" aria-labelledby="browse-heading">
+                    <div class="section-header"><h2 id="browse-heading">Browse Restaurants</h2><p>Explore the full restaurant catalog.</p></div>
+                    <div id="browse-content"><div class="loading"><div class="spinner" aria-hidden="true"></div><span>Loading restaurants…</span></div></div>
                 </section>
 
-                <!-- About Section -->
-                <section class="section" id="about-section">
-                    <div class="section-header">
-                        <h2>ℹ️ About FlavorMatch</h2>
-                        <p>A hybrid restaurant recommendation engine built with modern ML and Python.</p>
-                    </div>
-                    <div class="card" style="padding:24px;">
-                        <h3 style="margin-bottom:12px;">How It Works</h3>
-                        <p style="color:#6b7280;margin-bottom:16px;">
-                            FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked)
-                            with <strong>content-based filtering</strong> (matching restaurant features to your preferences)
-                            into a single <strong>hybrid score</strong>. Restaurants are filtered by distance using
-                            the <strong>haversine formula</strong> and ranked by their combined relevance.
-                        </p>
-                        <h3 style="margin-bottom:12px;">Tech Stack</h3>
+                <section class="section" id="about-section" aria-labelledby="about-heading">
+                    <div class="section-header"><h2 id="about-heading">About FlavorMatch</h2><p>A smarter way to discover restaurants that fit your taste.</p></div>
+                    <div class="card card-pad">
+                        <h3 class="about-h">How recommendations work</h3>
+                        <p class="about-p">FlavorMatch combines collaborative filtering—what people with similar tastes enjoy—with content-based matching against your cuisines, price range, and dietary preferences. A hybrid score ranks the results, while location helps surface restaurants nearby.</p>
+                        <h3 class="about-h">Built with</h3>
                         <div class="tech-stack">
-                            <div class="tech-card">
-                                <div class="tech-icon">⚡</div>
-                                <h4>FastAPI</h4>
-                                <p>REST API layer</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🧠</div>
-                                <h4>scikit-learn</h4>
-                                <p>TF-IDF + cosine similarity</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">📊</div>
-                                <h4>Surprise</h4>
-                                <p>SVD collaborative filtering</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🐘</div>
-                                <h4>PostgreSQL</h4>
-                                <p>Persistent storage</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🎯</div>
-                                <h4>Hybrid Scorer</h4>
-                                <p>α=0.6 collab + β=0.4 content</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🌍</div>
-                                <h4>Haversine</h4>
-                                <p>25 km distance filter</p>
-                            </div>
+                            <div class="tech-card"><div class="tech-icon" aria-hidden="true">⚡</div><h4>FastAPI</h4><p>REST API layer</p></div>
+                            <div class="tech-card"><div class="tech-icon" aria-hidden="true">🧠</div><h4>scikit-learn</h4><p>Content similarity</p></div>
+                            <div class="tech-card"><div class="tech-icon" aria-hidden="true">📊</div><h4>Surprise</h4><p>Collaborative filtering</p></div>
+                            <div class="tech-card"><div class="tech-icon" aria-hidden="true">🐘</div><h4>PostgreSQL</h4><p>Persistent storage</p></div>
                         </div>
-                        <h3 style="margin:16px 0 12px;">Scoring Formula</h3>
-                        <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-family:monospace;font-size:0.85rem;">
-                            score = α × (collab_pred / 5.0) + β × content_sim<br/>
-                            <span style="color:#6b7280;">α = 0.6, β = 0.4 (configurable via env vars)</span><br/>
-                            <span style="color:#6b7280;">Cold-start users ( &lt; 2 ratings ) → α = 0, β = 1</span>
-                        </div>
+                        <h3 class="about-h">Scoring formula</h3>
+                        <div class="code-block">score = α × (collab_pred / 5.0) + β × content_sim<br /><span>α = 0.6, β = 0.4 · cold-start users: α = 0, β = 1</span></div>
                     </div>
                 </section>
-
             </div>
         </main>
 
-        <!-- Toast Container -->
-        <div id="toast-container" class="toast-container"></div>
+        <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
-        <!-- Registration Modal -->
-        <div class="modal-overlay" id="register-overlay">
-            <div class="modal" style="max-width:420px;">
-                <div class="modal-header">
-                    <div>
-                        <h2>➕ New User</h2>
-                        <span style="font-size:0.8rem;color:#6b7280;">Create an account to get recommendations</span>
-                    </div>
-                    <button class="modal-close" id="register-close">&times;</button>
-                </div>
+        <div class="modal-overlay" id="register-overlay" aria-hidden="true">
+            <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="register-title">
+                <div class="modal-header"><div><h2 id="register-title">Add a person</h2><p class="modal-sub">Create a profile for personalized recommendations.</p></div><button class="modal-close" id="register-close" type="button" aria-label="Close">×</button></div>
                 <div class="modal-body">
                     <form id="register-form" onsubmit="return false;">
-                        <div class="form-group">
-                            <label for="reg-name">Name *</label>
-                            <input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" required />
-                        </div>
-                        <div class="form-group">
-                            <label for="reg-email">Email *</label>
-                            <input type="email" id="reg-email" class="form-input" placeholder="e.g. jane@example.com" required />
-                        </div>
+                        <div class="form-group"><label for="reg-name">Name <span aria-hidden="true">*</span></label><input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" required /></div>
+                        <div class="form-group"><label for="reg-email">Email <span aria-hidden="true">*</span></label><input type="email" id="reg-email" class="form-input" placeholder="jane@example.com" required /></div>
                         <div class="form-row">
-                            <div class="form-group" style="flex:1;">
-                                <label for="reg-lat">Latitude</label>
-                                <input type="number" id="reg-lat" class="form-input" step="any" placeholder="40.7580" />
-                            </div>
-                            <div class="form-group" style="flex:1;">
-                                <label for="reg-lon">Longitude</label>
-                                <input type="number" id="reg-lon" class="form-input" step="any" placeholder="-73.9855" />
-                            </div>
+                            <div class="form-group"><label for="reg-lat">Latitude</label><input type="number" id="reg-lat" class="form-input" step="any" placeholder="40.7580" /></div>
+                            <div class="form-group"><label for="reg-lon">Longitude</label><input type="number" id="reg-lon" class="form-input" step="any" placeholder="-73.9855" /></div>
                         </div>
-                        <div style="display:flex;gap:8px;margin-top:20px;">
-                            <button type="button" class="btn btn-outline" id="register-cancel" style="flex:1;">Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="register-submit" style="flex:1;">✨ Create User</button>
-                        </div>
+                        <div class="modal-actions"><button type="button" class="btn btn-outline" id="register-cancel">Cancel</button><button type="submit" class="btn btn-primary" id="register-submit">Create profile</button></div>
                     </form>
                 </div>
             </div>
         </div>
 
-        <!-- Restaurant Detail Modal -->
-        <div class="modal-overlay" id="modal-overlay">
-            <div class="modal">
-                <div class="modal-header">
-                    <div>
-                        <h2 id="modal-title">Restaurant</h2>
-                        <span style="font-size:0.8rem;color:#6b7280;">Click outside to close</span>
-                    </div>
-                    <button class="modal-close" id="modal-close">&times;</button>
-                </div>
+        <div class="modal-overlay" id="modal-overlay" aria-hidden="true">
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+                <div class="modal-header"><div><h2 id="modal-title">Restaurant</h2><p class="modal-sub">Details and your rating</p></div><button class="modal-close" id="modal-close" type="button" aria-label="Close">×</button></div>
                 <div class="modal-body" id="modal-body"></div>
             </div>
         </div>
-
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
