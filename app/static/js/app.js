@@ -57,10 +57,6 @@ function endSession(reason = '') {
         /* the message is a nicety; the redirect still works */
     }
     window.location.replace('/login');
-    // If the page is still here later, the redirect did not happen. Show a way out.
-    setTimeout(() => {
-        if (!document.hidden) showSessionEnded();
-    }, 1200);
 }
 
 async function api(url, options = {}) {
@@ -201,6 +197,8 @@ async function loadSession() {
         setCurrentUser(await api('/auth/me'));
     } catch (e) {
         if (e.sessionEnded) {
+            // The redirect to /login should happen. If it does not, the page stays
+            // empty, so show a dialog with a working "Log in" link.
             showSessionEnded();
             return;
         }
