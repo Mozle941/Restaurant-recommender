@@ -1,14 +1,23 @@
-# Restaurant Recommendation System
+# FlavorMatch — Restaurant Recommendation System
 
-Hybrid recommender engine combining collaborative filtering (Surprise SVD) and content-based scoring (TF-IDF + cosine similarity) over a PostgreSQL store, exposed via FastAPI.
+A small web app that suggests restaurants to a person. It combines collaborative filtering (Surprise SVD) with content-based scoring (TF-IDF + cosine similarity). The data lives in PostgreSQL. FastAPI serves both the API and the pages.
+
+## What the app does today
+
+- **Login page** (`/login`): email and password. The app gives back a session token. The token stays valid after a server restart.
+- **Browse** (`/`): a list of nearby restaurants. You can page through it.
+- **Matches**: up to 7 recommendations for you, ranked by the hybrid score, with a map of the results.
+- **Profile**: your cuisine, price and diet preferences, plus your distance setting.
+- **Order** (demo only): a sample checkout. No payment is taken and no price is stored.
 
 ## Stack
 
 | Layer        | Technology                                    |
 | ------------ | --------------------------------------------- |
-| API          | FastAPI                                       |
+| App + API    | FastAPI (serves the API and the static pages) |
 | ML           | scikit-learn (content), Surprise (collab)     |
 | Database     | PostgreSQL + SQLAlchemy                       |
+| Front end    | Plain HTML, CSS and JavaScript                |
 | Python       | 3.11+                                         |
 
 ## Setup
@@ -44,14 +53,117 @@ Minimum required variable:
 DATABASE_URL=postgresql://user:password@localhost:5432/restaurant_recommender
 ```
 
+Use `127.0.0.1` instead of `localhost` on Windows, or the password check can fail.
+
 **5. Run the application.**
 
 ```bash
 python -m uvicorn app.main:app --reload
 ```
 
-The API is available at [http://localhost:8000](http://localhost:8000).  
-Interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs).
+The app is at [http://localhost:8000](http://localhost:8000). The login page is at [http://localhost:8000/login](http://localhost:8000/login). Interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
+
+On first start the app creates the tables and adds seed data: 8 people, 15 restaurants and a set of ratings. Later starts skip the seed step.
+
+## Demo accounts
+
+All 8 seed people share one password:
+
+```
+flavormatch123
+```
+
+| Name    | Email                |
+| ------- | -------------------- |
+| Alice   | `alice@example.com`  |
+| Bob     | `bob@example.com`    |
+| Charlie | `charlie@example.com`|
+| Diana   | `diana@example.com`  |
+| Eve     | `eve@example.com`    |
+| Frank   | `frank@example.com`  |
+| Grace   | `grace@example.com`  |
+| Hank    | `hank@example.com`   |
+
+The login page also shows this password, so the demo works without this file. The seed data is synthetic and for local use only. Do not use these accounts in production.
+
+## Login and sessions
+
+1. The person signs in on `/login`. The page sends `POST /auth/login` with an email and a password.
+2. The server compares the password with the stored hash. Passwords use PBKDF2-HMAC-SHA256 with 200,000 steps and a per-user salt. A password needs at least 8 characters.
+3. On success the server makes a random token and saves only its SHA-256 hash in the `user_sessions` table. The plain token goes back to the browser.
+4. The browser keeps the token in `localStorage` under `flavormatch.token`. Each API call sends it as `Authorization: Bearer <token>`.
+5. The server finds your session row from the token hash, then gives you the matching user. A missing or unknown token gets `401`.
+6. Logout calls `POST /auth/logout` and deletes that session row. The token stops working at once.
+
+Because sessions are rows in the database, a server restart keeps people signed in. Two limits apply today: sessions have no expiry time, and old rows are not cleaned up.
+
+You can only read or change your own account. A request for another `user_id` gets `403`.
+
+### Session table
+
+Table `user_sessions`:
+
+| Column       | Type                     | Notes                                  |
+| ------------ | ------------------------ | -------------------------------------- |
+| `token_hash` | `VARCHAR(64)`, primary key | SHA-256 of the token, hex              |
+| `user_id`    | `INTEGER`, not null      | Points to `users.id`; deleted with the user |
+| `created_at` | `TIMESTAMPTZ`            | Server time of the login               |
+
+## Endpoints
+
+A token is needed where the table says "Token".
+
+### Auth
+
+| Method | Path            | Access | Description                                     |
+| ------ | --------------- | ------ | ----------------------------------------------- |
+| POST   | `/auth/login`   | Public | Email + password. Returns `{token, user}`        |
+| POST   | `/auth/logout`  | Token  | Deletes the current session row                 |
+| GET    | `/auth/me`      | Token  | Returns the signed-in person                    |
+
+### Data
+
+| Method | Path                               | Access | Description                                  |
+| ------ | ---------------------------------- | ------ | -------------------------------------------- |
+| POST   | `/users`                           | Public | Create an account (name, email, password)    |
+| GET    | `/users`                           | Token  | Returns your own account                     |
+| GET    | `/users/{user_id}/preferences`     | Token  | Get your cuisine, price and diet preferences |
+| POST   | `/users/{user_id}/preferences`     | Token  | Set or update those preferences              |
+| GET    | `/recommendations/{user_id}`       | Token  | Ranked recommendations                       |
+| POST   | `/ratings`                         | Token  | Submit or change a 1–5 rating                |
+| GET    | `/restaurants`                     | Public | Paged restaurant list                        |
+| GET    | `/restaurants/{id}`                | Public | One restaurant with its average rating       |
+
+Recommendations accept `lat`, `lon`, `limit` (1–100, default 10) and `offset`. If you send no coordinates, the server uses the saved location of the account.
+
+### Example
+
+```bash
+# 1. Sign in and keep the token
+TOKEN=$(curl -s -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"alice@example.com","password":"flavormatch123"}' \
+  | python -c "import sys, json; print(json.load(sys.stdin)['token'])")
+
+# 2. Find your own user id
+ID=$(curl -s http://localhost:8000/auth/me \
+  -H "Authorization: Bearer $TOKEN" \
+  | python -c "import sys, json; print(json.load(sys.stdin)['id'])")
+
+# 3. Ask for recommendations as that user
+curl -s "http://localhost:8000/recommendations/$ID" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Configuration
+
+| Env Variable             | Default       | Description                               |
+| ------------------------ | ------------- | ----------------------------------------- |
+| `DATABASE_URL`           | —             | PostgreSQL connection string              |
+| `COLLAB_WEIGHT`          | `0.6`         | Collaborative filtering weight in hybrid  |
+| `CONTENT_WEIGHT`         | `0.4`         | Content-based weight in hybrid            |
+| `COLD_START_MIN_RATINGS` | `2`           | Min ratings before collab kicks in        |
+| `MAX_DISTANCE_KM`        | `25.0`        | Max restaurant distance from user (km)    |
 
 ## Local development with Docker Compose
 
@@ -61,31 +173,15 @@ Docker Compose starts the FastAPI app and PostgreSQL, waits for the database hea
 docker compose up --build
 ```
 
-The API is available at [http://localhost:8000](http://localhost:8000), with interactive docs at [http://localhost:8000/docs](http://localhost:8000/docs). Stop the stack with `Ctrl+C`; run `docker compose down` to remove the containers. The PostgreSQL data volume is preserved. To delete that local database data as well, run `docker compose down -v`.
-
-## Endpoints
-
-| Method | Path                               | Description                           |
-| ------ | ---------------------------------- | ------------------------------------- |
-| POST   | `/users/{user_id}/preferences`     | Set or update user cuisine/price/diet |
-| GET    | `/recommendations/{user_id}`       | Get ranked restaurant recommendations |
-| POST   | `/ratings`                         | Submit a 1–5 rating for a restaurant  |
-| GET    | `/restaurants/{id}`                | Get restaurant details + avg rating   |
-
-## Configuration
-
-| Env Variable           | Default       | Description                               |
-| ---------------------- | ------------- | ----------------------------------------- |
-| `COLLAB_WEIGHT`        | `0.6`         | Collaborative filtering weight in hybrid  |
-| `CONTENT_WEIGHT`       | `0.4`         | Content-based weight in hybrid            |
-| `COLD_START_MIN_RATINGS` | `2`         | Min ratings before collab kicks in        |
-| `MAX_DISTANCE_KM`      | `25.0`        | Max restaurant distance from user (km)    |
+The app is at [http://localhost:8000](http://localhost:8000). Stop the stack with `Ctrl+C`; run `docker compose down` to remove the containers. The PostgreSQL data volume is preserved. To delete that local database data as well, run `docker compose down -v`.
 
 ## Testing
 
 ```bash
 pytest tests/ -v
 ```
+
+The suite trains an SVD model, so a full run takes several minutes.
 
 ## Hybrid Scoring Formula
 
@@ -95,3 +191,9 @@ final_score = α × (collab_pred / 5.0) + β × content_sim
 ```
 
 Cold-start users (< 2 ratings) receive pure content-based scores (α=0, β=1).
+
+## Known limits
+
+- Session rows never expire.
+- `POST /users` and `GET /restaurants` need no token.
+- The order screen is a demo with a fixed total. The database stores a price tier, not a price.
