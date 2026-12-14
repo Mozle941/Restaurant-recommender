@@ -5,7 +5,7 @@ load_dotenv()
 
 DATABASE_URL: str = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres:MozarSQL18@localhost:5432/restaurant_recommender",
+    "postgresql://postgres:MozarSQL18@127.0.0.1:5432/restaurant_recommender",
 )
 
 COLLAB_WEIGHT: float = float(os.getenv("COLLAB_WEIGHT", "0.6"))

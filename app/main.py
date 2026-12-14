@@ -1,15 +1,19 @@
+import hashlib
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, Depends, Header, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from app.auth import MIN_LENGTH as PASSWORD_MIN_LENGTH
+from app.auth import hash_password, verify_password
 from app.database import get_db, SessionLocal
-from app.models import User, Restaurant, Rating, UserPreference
+from app.models import User, Restaurant, Rating, UserPreference, UserSession
 from app.content_based import compute_similarity_scores
 from app.collaborative import train_svd, compute_all_predictions
 from app.hybrid import HybridScorer
@@ -54,6 +58,102 @@ def serve_index():
     raise HTTPException(404, "index.html not found")
 
 
+@app.get("/login")
+def serve_login():
+    login = STATIC_DIR / "login.html"
+    if login.is_file():
+        return FileResponse(str(login))
+    raise HTTPException(404, "login.html not found")
+
+
+# ── Auth endpoint ──────────────────────────────────────────────────────────
+
+
+def _public_user(user: User) -> dict:
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "latitude": user.latitude,
+        "longitude": user.longitude,
+    }
+
+
+# Sessions are rows in the database, so a restart keeps people logged in.
+
+
+def _bearer_token(authorization: Optional[str]) -> str:
+    if not authorization:
+        return ""
+    scheme, _, value = authorization.partition(" ")
+    return value.strip() if scheme.lower() == "bearer" else ""
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def current_user(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> User:
+    """Resolve the logged-in person from the session token only."""
+    token = _bearer_token(authorization)
+    user = None
+    if token:
+        user = (
+            db.query(User)
+            .join(UserSession, UserSession.user_id == User.id)
+            .filter(UserSession.token_hash == _hash_token(token))
+            .first()
+        )
+    if not user:
+        raise HTTPException(401, "Your session has ended; log in again")
+    return user
+
+
+def _own_user(user_id: int, user: User) -> User:
+    if user_id != user.id:
+        raise HTTPException(403, "You can only use your own account")
+    return user
+
+
+@app.post("/auth/login")
+def login(payload: dict, db: Session = Depends(get_db)):
+    email = str(payload.get("email", "")).strip().lower()
+    password = str(payload.get("password", ""))
+    if not email or not password:
+        raise HTTPException(400, "Email and password are required")
+
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    if not user or not verify_password(password, user.password_hash or ""):
+        raise HTTPException(401, "Email or password is not correct")
+
+    token = secrets.token_urlsafe(32)
+    db.add(UserSession(token_hash=_hash_token(token), user_id=user.id))
+    db.commit()
+    return {"token": token, "user": _public_user(user)}
+
+
+@app.post("/auth/logout")
+def logout(
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    token = _bearer_token(authorization)
+    if token:
+        db.query(UserSession).filter(
+            UserSession.token_hash == _hash_token(token)
+        ).delete()
+        db.commit()
+    return {"message": "Logged out"}
+
+
+@app.get("/auth/me")
+def read_me(user: User = Depends(current_user)):
+    return _public_user(user)
+
+
 # ── User endpoints ─────────────────────────────────────────────────────────
 
 
@@ -70,44 +170,35 @@ def create_user(payload: dict, db: Session = Depends(get_db)):
     if existing:
         raise HTTPException(409, "A user with this email already exists")
 
+    password = str(payload.get("password", ""))
+    if password and len(password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(422, f"password must be at least {PASSWORD_MIN_LENGTH} characters")
+
     user = User(
         name=name,
         email=email,
+        password_hash=hash_password(password) if password else "",
         latitude=payload.get("latitude"),
         longitude=payload.get("longitude"),
     )
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {
-        "id": user.id,
-        "name": user.name,
-        "email": user.email,
-        "latitude": user.latitude,
-        "longitude": user.longitude,
-    }
+    return _public_user(user)
 
 
 @app.get("/users")
-def list_users(db: Session = Depends(get_db)):
-    users = db.query(User).all()
-    return [
-        {
-            "id": u.id,
-            "name": u.name,
-            "email": u.email,
-            "latitude": u.latitude,
-            "longitude": u.longitude,
-        }
-        for u in users
-    ]
+def list_users(user: User = Depends(current_user)):
+    return [_public_user(user)]
 
 
 @app.get("/users/{user_id}/preferences")
-def get_preferences(user_id: int, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "User not found")
+def get_preferences(
+    user_id: int,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    _own_user(user_id, user)
     prefs = db.query(UserPreference).filter(UserPreference.user_id == user_id).first()
     if not prefs:
         return {
@@ -125,10 +216,13 @@ def get_preferences(user_id: int, db: Session = Depends(get_db)):
 
 
 @app.post("/users/{user_id}/preferences")
-def set_preferences(user_id: int, prefs: dict, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "User not found")
+def set_preferences(
+    user_id: int,
+    prefs: dict,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    _own_user(user_id, user)
 
     record = db.query(UserPreference).filter(UserPreference.user_id == user_id).first()
     if record:
@@ -163,11 +257,10 @@ def get_recommendations(
     lon: Optional[float] = Query(None),
     limit: int = Query(10, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "User not found")
+    _own_user(user_id, user)
 
     user_lat = lat if lat is not None else user.latitude
     user_lon = lon if lon is not None else user.longitude
@@ -232,7 +325,11 @@ def get_recommendations(
 
 
 @app.post("/ratings")
-def submit_rating(payload: dict, db: Session = Depends(get_db)):
+def submit_rating(
+    payload: dict,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
     user_id = payload.get("user_id")
     restaurant_id = payload.get("restaurant_id")
     rating_value = payload.get("rating")
@@ -240,12 +337,11 @@ def submit_rating(payload: dict, db: Session = Depends(get_db)):
     if not all([user_id, restaurant_id, rating_value]):
         raise HTTPException(400, "user_id, restaurant_id, and rating are required")
 
+    _own_user(user_id, user)
+
     if not (1 <= rating_value <= 5):
         raise HTTPException(422, "rating must be between 1 and 5")
 
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "User not found")
     restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
     if not restaurant:
         raise HTTPException(404, "Restaurant not found")

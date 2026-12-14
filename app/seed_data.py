@@ -2,12 +2,17 @@
 SYNTHETIC SEED DATA — for local testing / development only.
 Do not use in production.
 """
+import math
 import random
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, engine, Base
+from app.auth import hash_password
 from app.models import User, Restaurant, Rating, UserPreference
+
+# Every seeded person gets this password so the login page works locally.
+DEMO_PASSWORD = "flavormatch123"
 
 random.seed(42)
 
@@ -31,12 +36,21 @@ RESTAURANT_NAMES = [
     "Tapas Bar", "Rio Grill", "Caribbean Spice",
 ]
 
-# Roughly Manhattan / NYC coordinates
-LAT_CENTER, LON_CENTER = 40.7580, -73.9855
+# Central Nairobi coordinates
+LAT_CENTER, LON_CENTER = -1.2921, 36.8219
+
+# Restaurants sit in three rings around the centre, so each distance band
+# (5 km, 10 km, 25 km) keeps a different set of them.
+DISTANCE_RINGS = [(1.0, 4.5), (6.0, 9.0), (11.0, 24.0)]
+RING_SIZES = (7, 5, 3)
 
 
-def _jitter(base: float, spread: float = 0.025) -> float:
-    return base + random.uniform(-spread, spread)
+def _ring_point(min_km: float, max_km: float) -> tuple[float, float]:
+    distance = random.uniform(min_km, max_km)
+    bearing = random.uniform(0, 2 * math.pi)
+    dlat = math.cos(bearing) * distance / 111.32
+    dlon = math.sin(bearing) * distance / (111.32 * math.cos(math.radians(LAT_CENTER)))
+    return round(LAT_CENTER + dlat, 6), round(LON_CENTER + dlon, 6)
 
 
 def init_db():
@@ -60,11 +74,13 @@ def _create_users(db: Session):
         return
     names = ["Alice", "Bob", "Charlie", "Diana", "Eve", "Frank", "Grace", "Hank"]
     for i, name in enumerate(names):
+        lat, lon = _ring_point(0.5, 2.0)
         db.add(User(
             name=name,
             email=f"{name.lower()}@example.com",
-            latitude=_jitter(LAT_CENTER),
-            longitude=_jitter(LON_CENTER),
+            password_hash=hash_password(DEMO_PASSWORD),
+            latitude=lat,
+            longitude=lon,
         ))
 
 
@@ -75,14 +91,16 @@ def _create_restaurants(db: Session):
         cuisine = CUISINES[i % len(CUISINES)]
         price = random.choice(PRICE_TIERS)
         tags = random.sample(DIETARY_TAGS, k=random.randint(0, 3))
+        ring = 0 if i < RING_SIZES[0] else 1 if i < sum(RING_SIZES[:2]) else 2
+        lat, lon = _ring_point(*DISTANCE_RINGS[ring])
         db.add(Restaurant(
             name=name,
             description=f"A lovely {cuisine.lower()} restaurant offering an authentic dining experience.",
             cuisine_type=cuisine,
             price_tier=price,
             dietary_tags=tags,
-            latitude=_jitter(LAT_CENTER),
-            longitude=_jitter(LON_CENTER),
+            latitude=lat,
+            longitude=lon,
         ))
 
 

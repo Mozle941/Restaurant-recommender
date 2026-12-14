@@ -5,9 +5,45 @@ Assumes conftest handles DB setup/teardown.
 import pytest
 
 
+class TestAuth:
+    def test_login_returns_session_token(self, client):
+        resp = client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "flavormatch123"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["token"]
+        assert data["user"]["name"] == "Alice"
+
+    def test_login_wrong_password(self, client):
+        resp = client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "nope"},
+        )
+        assert resp.status_code == 401
+
+    def test_me_without_token(self, client):
+        assert client.get("/auth/me").status_code == 401
+
+    def test_me_with_token(self, client, auth):
+        resp = client.get("/auth/me", headers=auth)
+        assert resp.status_code == 200
+        assert resp.json()["email"] == "alice@example.com"
+
+    def test_logout_ends_the_session(self, client, auth):
+        assert client.post("/auth/logout", headers=auth).status_code == 200
+        assert client.get("/auth/me", headers=auth).status_code == 401
+
+    def test_users_returns_only_the_session_user(self, client, auth):
+        resp = client.get("/users", headers=auth)
+        assert resp.status_code == 200
+        assert [u["email"] for u in resp.json()] == ["alice@example.com"]
+
+
 class TestSetPreferences:
-    def test_set_preferences(self, client):
-        resp = client.post("/users/1/preferences", json={
+    def test_set_preferences(self, client, auth):
+        resp = client.post("/users/1/preferences", headers=auth, json={
             "preferred_cuisines": ["Italian", "Japanese"],
             "preferred_price_tiers": ["$$"],
             "dietary_restrictions": ["vegetarian"],
@@ -17,16 +53,20 @@ class TestSetPreferences:
         assert data["user_id"] == 1
         assert "Italian" in data["preferred_cuisines"]
 
-    def test_set_preferences_user_not_found(self, client):
-        resp = client.post("/users/999/preferences", json={
+    def test_set_preferences_other_user_forbidden(self, client, auth):
+        resp = client.post("/users/999/preferences", headers=auth, json={
             "preferred_cuisines": ["Italian"],
         })
-        assert resp.status_code == 404
+        assert resp.status_code == 403
+
+    def test_set_preferences_without_token(self, client):
+        resp = client.post("/users/1/preferences", json={"preferred_cuisines": ["Italian"]})
+        assert resp.status_code == 401
 
 
 class TestRecommendations:
-    def test_recommendations(self, client):
-        resp = client.get("/recommendations/1?lat=40.7580&lon=-73.9855&limit=5")
+    def test_recommendations(self, client, auth):
+        resp = client.get("/recommendations/1?lat=40.7580&lon=-73.9855&limit=5", headers=auth)
         assert resp.status_code == 200
         data = resp.json()
         assert isinstance(data, list)
@@ -35,21 +75,24 @@ class TestRecommendations:
             assert "name" in data[0]
             assert "score" in data[0]
 
-    def test_recommendations_without_location(self, client):
+    def test_recommendations_without_location(self, client, auth):
         # Users have stored locations in seed data, so the API falls back
         # to the user's stored lat/lon and returns 200.
-        resp = client.get("/recommendations/1")
+        resp = client.get("/recommendations/1", headers=auth)
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
 
-    def test_recommendations_user_not_found(self, client):
-        resp = client.get("/recommendations/999")
-        assert resp.status_code == 404
+    def test_recommendations_other_user_forbidden(self, client, auth):
+        resp = client.get("/recommendations/999", headers=auth)
+        assert resp.status_code == 403
+
+    def test_recommendations_without_token(self, client):
+        assert client.get("/recommendations/1").status_code == 401
 
 
 class TestSubmitRating:
-    def test_submit_rating(self, client):
-        resp = client.post("/ratings", json={
+    def test_submit_rating(self, client, auth):
+        resp = client.post("/ratings", headers=auth, json={
             "user_id": 1,
             "restaurant_id": 1,
             "rating": 4,
@@ -57,21 +100,21 @@ class TestSubmitRating:
         assert resp.status_code == 200
         assert resp.json()["message"] == "Rating recorded"
 
-    def test_submit_rating_out_of_range(self, client):
-        resp = client.post("/ratings", json={
+    def test_submit_rating_out_of_range(self, client, auth):
+        resp = client.post("/ratings", headers=auth, json={
             "user_id": 1,
             "restaurant_id": 1,
             "rating": 6,
         })
         assert resp.status_code == 422
 
-    def test_submit_rating_invalid_user(self, client):
-        resp = client.post("/ratings", json={
+    def test_submit_rating_other_user_forbidden(self, client, auth):
+        resp = client.post("/ratings", headers=auth, json={
             "user_id": 999,
             "restaurant_id": 1,
             "rating": 3,
         })
-        assert resp.status_code == 404
+        assert resp.status_code == 403
 
 
 class TestCreateUser:

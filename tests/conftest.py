@@ -9,7 +9,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.seed_data import _create_users, _create_restaurants, _create_ratings, _create_preferences
+from app.seed_data import (
+    DEMO_PASSWORD,
+    _create_users,
+    _create_restaurants,
+    _create_ratings,
+    _create_preferences,
+)
 
 TEST_ENGINE = create_engine(
     "sqlite:///:memory:",
@@ -50,3 +56,14 @@ def client():
     app.dependency_overrides[original_get_db] = _override_get_db
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture
+def auth(client):
+    """Headers for the first seeded person (Alice, id 1)."""
+    resp = client.post(
+        "/auth/login",
+        json={"email": "alice@example.com", "password": DEMO_PASSWORD},
+    )
+    assert resp.status_code == 200
+    return {"Authorization": f"Bearer {resp.json()['token']}"}

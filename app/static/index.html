@@ -3,191 +3,266 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Restaurant Recommender</title>
-    <link rel="stylesheet" href="/static/css/style.css" />
+    <meta name="theme-color" content="#cdb4db" />
+    <title>FlavorMatch</title>
+    <script>
+        try {
+            var savedTheme = localStorage.getItem('flavormatch.theme');
+            document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+        } catch (e) {
+            document.documentElement.dataset.theme = 'light';
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
           crossorigin="" />
+    <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
     <div class="app-container">
 
-        <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-brand">
-                <h1><span>🍽️</span><span>FlavorMatch</span></h1>
+                <span class="brand-mark" aria-hidden="true">🍽️</span>
+                <span class="brand-name">FlavorMatch</span>
             </div>
-            <nav class="sidebar-nav">
-                <button class="nav-item active" data-tab="recommendations" id="nav-recs">
-                    <span class="nav-icon">🏆</span><span>Recommendations</span>
+            <nav class="sidebar-nav" aria-label="Main">
+                <button class="nav-item active" data-tab="matches">
+                    <span class="nav-icon" aria-hidden="true">🏆</span><span>Matches</span>
                 </button>
-                <button class="nav-item" data-tab="map" id="nav-map">
-                    <span class="nav-icon">🗺️</span><span>Map View</span>
+                <button class="nav-item" data-tab="browse">
+                    <span class="nav-icon" aria-hidden="true">🏪</span><span>Browse</span>
                 </button>
-                <button class="nav-item" data-tab="preferences" id="nav-prefs">
-                    <span class="nav-icon">👤</span><span>My Preferences</span>
+                <button class="nav-item" data-tab="map">
+                    <span class="nav-icon" aria-hidden="true">🗺️</span><span>Map</span>
                 </button>
-                <button class="nav-item" data-tab="browse" id="nav-browse">
-                    <span class="nav-icon">🏪</span><span>All Restaurants</span>
+                <button class="nav-item nav-item--avatar" data-tab="profile" aria-label="Profile" title="Profile">
+                    <span class="nav-avatar" data-avatar aria-hidden="true">A</span>
                 </button>
-                <button class="nav-item" data-tab="about" id="nav-about">
-                    <span class="nav-icon">ℹ️</span><span>About</span>
+                <button class="nav-item" data-tab="about">
+                    <span class="nav-icon" aria-hidden="true">ℹ️</span><span>About</span>
                 </button>
             </nav>
-            <div class="sidebar-footer">
-                Built with FastAPI · scikit-learn · Surprise
-            </div>
+            <div class="sidebar-footer">FastAPI · scikit-learn · Surprise</div>
         </aside>
 
-        <!-- Main -->
         <main class="main-content">
 
-            <!-- Top Bar -->
             <header class="topbar">
-                <div class="topbar-left">
-                    <div class="user-selector">
-                        <label for="user-select">👤 User</label>
-                        <select id="user-select"></select>
-                        <button class="btn-register" id="btn-register" title="Register new user">➕</button>
-                    </div>
-                </div>
-                <div class="location-badge" id="user-location">📍 Loading...</div>
+                <p class="signed-in-as" id="topbar-user"></p>
+                <div class="location-badge" id="user-location">📍 Loading…</div>
             </header>
 
-            <!-- Content -->
             <div class="content-area">
 
-                <!-- Recommendations Section -->
-                <section class="section active" id="recs-section">
-                    <div class="section-header">
-                        <h2>🏆 Top Picks For You</h2>
-                        <p>Hybrid recommendations ranked by collaborative filtering and your preferences.</p>
+                <section class="section active" id="matches-section">
+                    <header class="screen-header">
+                        <div>
+                            <h1 class="screen-title">FlavorMatch</h1>
+                            <p class="location-line"><span aria-hidden="true">📍</span> <span id="location-label">Nairobi</span></p>
+                        </div>
+                    </header>
+
+                    <label class="search-field">
+                        <span class="sr-only">Search restaurants</span>
+                        <input type="search" id="match-search" placeholder="Search restaurants or cuisines" autocomplete="off" />
+                    </label>
+
+                    <div class="section-heading-row">
+                        <h2 class="section-title">Recommended for you</h2>
+                        <span class="muted" id="matches-count"></span>
                     </div>
-                    <div id="recs-content">
-                        <div class="loading"><div class="spinner"></div><span>Loading recommendations...</span></div>
+
+                    <div id="recs-content" aria-live="polite">
+                        <div class="loading"><div class="spinner"></div><span>Loading matches…</span></div>
+                    </div>
+
+                    <div class="screen-action">
+                        <button class="btn btn-primary btn-block" id="find-match-btn" disabled>Find my next match</button>
                     </div>
                 </section>
 
-                <!-- Map Section -->
-                <section class="section" id="map-section">
-                    <div class="section-header">
-                        <h2>🗺️ Restaurant Map</h2>
-                        <p>Explore restaurants near you. Click a marker for details.</p>
-                    </div>
-                    <div class="map-controls">
-                        <div class="map-toggle-group">
-                            <button class="map-toggle active" data-map-mode="recs" id="map-toggle-recs">
-                                🏆 Recommendations
-                            </button>
-                            <button class="map-toggle" data-map-mode="browse" id="map-toggle-browse">
-                                🏪 All Restaurants
-                            </button>
-                        </div>
-                        <div class="map-legend">
-                            <span class="legend-item"><span class="legend-dot" style="background:#3b82f6;"></span> You</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#059669;"></span> High</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#d97706;"></span> Medium</span>
-                            <span class="legend-item"><span class="legend-dot" style="background:#dc2626;"></span> Low</span>
-                        </div>
-                    </div>
-                    <div class="map-container" id="map-container"></div>
-                </section>
-
-                <!-- Preferences Section -->
-                <section class="section" id="prefs-section">
-                    <div class="section-header">
-                        <h2>👤 My Preferences</h2>
-                        <p>Tell us what you love — cuisines, price range, and dietary needs.</p>
-                    </div>
-                    <div class="card" style="padding:24px;">
-                        <div class="preferences-form" id="preferences-content">
-                            <div class="loading"><div class="spinner"></div><span>Loading preferences...</span></div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Browse Section -->
                 <section class="section" id="browse-section">
-                    <div class="section-header">
-                        <h2>🏪 All Restaurants</h2>
-                        <p>Browse every restaurant in the catalog.</p>
-                    </div>
+                    <header class="screen-header">
+                        <h1 class="screen-title">Browse</h1>
+                        <p class="section-sub">Every restaurant in the catalog.</p>
+                    </header>
                     <div id="browse-content">
-                        <div class="loading"><div class="spinner"></div><span>Loading restaurants...</span></div>
+                        <div class="loading"><div class="spinner"></div><span>Loading restaurants…</span></div>
                     </div>
                 </section>
 
-                <!-- About Section -->
-                <section class="section" id="about-section">
-                    <div class="section-header">
-                        <h2>ℹ️ About FlavorMatch</h2>
-                        <p>A hybrid restaurant recommendation engine built with modern ML and Python.</p>
+                <section class="section" id="map-section">
+                    <header class="screen-header">
+                        <h1 class="screen-title">Map</h1>
+                    </header>
+
+                    <div class="segmented" role="group" aria-label="Map scope">
+                        <button class="segmented-btn active" data-map-mode="recs" aria-pressed="true">Top matches</button>
+                        <button class="segmented-btn" data-map-mode="browse" aria-pressed="false">All restaurants</button>
                     </div>
-                    <div class="card" style="padding:24px;">
-                        <h3 style="margin-bottom:12px;">How It Works</h3>
-                        <p style="color:#6b7280;margin-bottom:16px;">
-                            FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked)
-                            with <strong>content-based filtering</strong> (matching restaurant features to your preferences)
-                            into a single <strong>hybrid score</strong>. Restaurants are filtered by distance using
-                            the <strong>haversine formula</strong> and ranked by their combined relevance.
-                        </p>
-                        <h3 style="margin-bottom:12px;">Tech Stack</h3>
+
+                    <div class="map-legend">
+                        <span class="legend-item"><span class="legend-swatch legend-swatch--strong" aria-hidden="true"></span>Strong</span>
+                        <span class="legend-item"><span class="legend-swatch legend-swatch--fair" aria-hidden="true"></span>Fair</span>
+                        <span class="legend-item"><span class="legend-swatch legend-swatch--weak" aria-hidden="true"></span>Weak</span>
+                        <span class="legend-item"><span class="legend-swatch legend-swatch--user" aria-hidden="true"></span>You</span>
+                    </div>
+
+                    <div class="map-container" id="map-container"></div>
+
+                    <div class="map-selected" id="map-selected" aria-live="polite">
+                        <p class="muted map-selected-empty">Select a marker to see restaurant details.</p>
+                    </div>
+                </section>
+
+                <section class="section" id="profile-section">
+                    <header class="screen-header">
+                        <h1 class="screen-title">Profile</h1>
+                    </header>
+
+                    <div class="card signed-in-card">
+                        <div class="avatar" id="profile-avatar" aria-hidden="true">F</div>
+                        <div>
+                            <p class="signed-in-name" id="profile-greeting">Hi, there</p>
+                            <p class="muted" id="profile-email"></p>
+                        </div>
+                    </div>
+
+                    <div class="card settings-list">
+                        <div class="setting-row">
+                            <div class="setting-text">
+                                <span class="setting-label">Dark mode</span>
+                                <span class="setting-hint">Use the dark theme</span>
+                            </div>
+                            <button class="switch" id="dark-mode-switch" role="switch" aria-checked="false" aria-label="Dark mode">
+                                <span class="switch-thumb" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                        <button class="setting-row setting-row--action" id="open-prefs-btn">
+                            <span class="setting-label">My preferences</span>
+                            <span class="chev" aria-hidden="true">›</span>
+                        </button>
+                        <button class="setting-row setting-row--action" id="open-about-btn">
+                            <span class="setting-label">About FlavorMatch</span>
+                            <span class="chev" aria-hidden="true">›</span>
+                        </button>
+                        <button class="setting-row setting-row--action" id="logout-btn">
+                            <span class="setting-label">Log out</span>
+                            <span class="chev" aria-hidden="true">›</span>
+                        </button>
+                    </div>
+
+                    <div class="screen-action">
+                        <button class="btn btn-primary btn-block" id="add-person-btn">Add a person</button>
+                    </div>
+                </section>
+
+                <section class="section" id="prefs-section">
+                    <div id="wizard">
+                        <div class="wizard-head">
+                            <p class="step-label" id="step-label">Step 1 of 4</p>
+                            <div class="progress" id="step-progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Setup progress">
+                                <div class="progress-fill" id="step-progress-fill"></div>
+                            </div>
+                        </div>
+                        <h1 class="screen-title" id="step-title">Cuisines</h1>
+                        <p class="section-sub" id="step-hint">Pick the cuisines you enjoy.</p>
+                        <p class="step-note" id="step-note" hidden></p>
+                        <div class="chip-group" id="step-content"></div>
+                        <div class="screen-action wizard-actions">
+                            <button class="link-btn" id="skip-step-btn">Skip this step</button>
+                            <button class="btn btn-primary btn-block" id="continue-btn">Continue</button>
+                        </div>
+                    </div>
+
+                    <div class="done-panel" id="prefs-done" hidden>
+                        <div class="check-icon" aria-hidden="true">✓</div>
+                        <h1 class="screen-title">You're in</h1>
+                        <p class="section-sub">Your preferences are saved. Your matches are ready.</p>
+                        <div class="screen-action">
+                            <button class="btn btn-primary btn-block" id="see-matches-btn">See my matches</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="section" id="about-section">
+                    <header class="screen-header">
+                        <h1 class="screen-title">About FlavorMatch</h1>
+                        <p class="section-sub">A hybrid restaurant recommender built with Python.</p>
+                    </header>
+                    <div class="card about-card">
+                        <h2>How it works</h2>
+                        <p>FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked) with <strong>content-based filtering</strong> (matching restaurant features to your preferences) into a single hybrid score. Restaurants are filtered by distance and ranked by their combined relevance.</p>
+                        <h2>Tech stack</h2>
                         <div class="tech-stack">
-                            <div class="tech-card">
-                                <div class="tech-icon">⚡</div>
-                                <h4>FastAPI</h4>
-                                <p>REST API layer</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🧠</div>
-                                <h4>scikit-learn</h4>
-                                <p>TF-IDF + cosine similarity</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">📊</div>
-                                <h4>Surprise</h4>
-                                <p>SVD collaborative filtering</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🐘</div>
-                                <h4>PostgreSQL</h4>
-                                <p>Persistent storage</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🎯</div>
-                                <h4>Hybrid Scorer</h4>
-                                <p>α=0.6 collab + β=0.4 content</p>
-                            </div>
-                            <div class="tech-card">
-                                <div class="tech-icon">🌍</div>
-                                <h4>Haversine</h4>
-                                <p>25 km distance filter</p>
-                            </div>
+                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">⚡</span><h3>FastAPI</h3><p>REST API layer</p></div>
+                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">🧠</span><h3>scikit-learn</h3><p>TF-IDF + cosine similarity</p></div>
+                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">📊</span><h3>Surprise</h3><p>SVD collaborative filtering</p></div>
+                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">🐘</span><h3>PostgreSQL</h3><p>Persistent storage</p></div>
                         </div>
-                        <h3 style="margin:16px 0 12px;">Scoring Formula</h3>
-                        <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-family:monospace;font-size:0.85rem;">
-                            score = α × (collab_pred / 5.0) + β × content_sim<br/>
-                            <span style="color:#6b7280;">α = 0.6, β = 0.4 (configurable via env vars)</span><br/>
-                            <span style="color:#6b7280;">Cold-start users ( &lt; 2 ratings ) → α = 0, β = 1</span>
+                        <h2>Scoring formula</h2>
+                        <pre class="formula">score = α × (collab_pred / 5.0) + β × content_sim
+α = 0.6, β = 0.4
+Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
+                    </div>
+                </section>
+
+                <section class="section order-screen" id="order-section">
+                    <button class="link-btn back-link" id="order-back">← Back</button>
+                    <h1 class="screen-title">Confirm order</h1>
+
+                    <div class="card order-summary" id="order-summary"></div>
+
+                    <div class="card payment-row">
+                        <div class="setting-text">
+                            <span class="setting-label">Payment</span>
+                            <span class="setting-hint">Sample card ···· 4242 (placeholder)</span>
                         </div>
+                        <span class="badge badge--muted">Demo</span>
+                    </div>
+
+                    <p class="charge-note" id="charge-note"></p>
+
+                    <div class="slide-slot" id="slide-slot"></div>
+
+                    <div class="order-confirmed" id="order-confirmed" hidden>
+                        <p class="section-sub">This is a demo order. No payment was taken.</p>
+                        <button class="link-btn" id="back-to-matches">Back to matches</button>
                     </div>
                 </section>
 
             </div>
         </main>
 
-        <!-- Toast Container -->
-        <div id="toast-container" class="toast-container"></div>
+        <nav class="tabbar" aria-label="Main sections">
+            <button class="tab-item active" data-tab="matches" aria-current="page">
+                <span class="tab-icon" aria-hidden="true">🏆</span><span>Matches</span>
+            </button>
+            <button class="tab-item" data-tab="browse">
+                <span class="tab-icon" aria-hidden="true">🏪</span><span>Browse</span>
+            </button>
+            <button class="tab-item" data-tab="map">
+                <span class="tab-icon" aria-hidden="true">🗺️</span><span>Map</span>
+            </button>
+            <button class="tab-item tab-item--avatar" data-tab="profile" aria-label="Profile">
+                <span class="nav-avatar" data-avatar aria-hidden="true">A</span>
+            </button>
+        </nav>
 
-        <!-- Registration Modal -->
+        <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
         <div class="modal-overlay" id="register-overlay">
-            <div class="modal" style="max-width:420px;">
+            <div class="modal">
                 <div class="modal-header">
                     <div>
-                        <h2>➕ New User</h2>
-                        <span style="font-size:0.8rem;color:#6b7280;">Create an account to get recommendations</span>
+                        <h2>Add a person</h2>
+                        <span class="modal-sub">Create an account to get recommendations</span>
                     </div>
-                    <button class="modal-close" id="register-close">&times;</button>
+                    <button class="modal-close" id="register-close" aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <form id="register-form" onsubmit="return false;">
@@ -199,34 +274,36 @@
                             <label for="reg-email">Email *</label>
                             <input type="email" id="reg-email" class="form-input" placeholder="e.g. jane@example.com" required />
                         </div>
+                        <div class="form-group">
+                            <label for="reg-password">Password *</label>
+                            <input type="password" id="reg-password" class="form-input"
+                                   placeholder="At least 8 characters" minlength="8"
+                                   autocomplete="new-password" required />
+                        </div>
                         <div class="form-row">
-                            <div class="form-group" style="flex:1;">
+                            <div class="form-group">
                                 <label for="reg-lat">Latitude</label>
-                                <input type="number" id="reg-lat" class="form-input" step="any" placeholder="40.7580" />
+                                <input type="number" id="reg-lat" class="form-input" step="any" placeholder="-1.2833" />
                             </div>
-                            <div class="form-group" style="flex:1;">
+                            <div class="form-group">
                                 <label for="reg-lon">Longitude</label>
-                                <input type="number" id="reg-lon" class="form-input" step="any" placeholder="-73.9855" />
+                                <input type="number" id="reg-lon" class="form-input" step="any" placeholder="36.8167" />
                             </div>
                         </div>
-                        <div style="display:flex;gap:8px;margin-top:20px;">
-                            <button type="button" class="btn btn-outline" id="register-cancel" style="flex:1;">Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="register-submit" style="flex:1;">✨ Create User</button>
-                        </div>
+                        <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create person</button>
                     </form>
                 </div>
             </div>
         </div>
 
-        <!-- Restaurant Detail Modal -->
         <div class="modal-overlay" id="modal-overlay">
             <div class="modal">
                 <div class="modal-header">
                     <div>
                         <h2 id="modal-title">Restaurant</h2>
-                        <span style="font-size:0.8rem;color:#6b7280;">Click outside to close</span>
+                        <span class="modal-sub">Tap outside to close</span>
                     </div>
-                    <button class="modal-close" id="modal-close">&times;</button>
+                    <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body" id="modal-body"></div>
             </div>

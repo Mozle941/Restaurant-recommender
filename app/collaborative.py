@@ -1,3 +1,4 @@
+import csv
 import os
 import tempfile
 
@@ -9,8 +10,6 @@ if os.environ.get("VERCEL") == "1" or os.environ.get("VERCEL_ENV"):
     )
 
 from surprise import Dataset, Reader, SVD
-from surprise.model_selection import train_test_split
-import numpy as np
 
 from sqlalchemy.orm import Session
 from app.models import Rating
@@ -34,12 +33,19 @@ def train_svd(session: Session | None = None) -> SVD | None:
         return None
 
     data = _build_survey_data(ratings)
-    reader = Reader(rating_scale=(1, 5))
-    dataset = Dataset.load_from_folds([(data,)], reader=reader)
+    reader = Reader(rating_scale=(1, 5), sep=",")
 
-    svd = SVD(n_factors=50, n_epochs=20, random_state=42)
-    svd.fit(dataset.build_full_trainset())
-    return svd
+    handle, path = tempfile.mkstemp(suffix=".csv", text=True)
+    try:
+        with os.fdopen(handle, "w", newline="") as file:
+            writer = csv.writer(file, lineterminator="\n")
+            writer.writerows(data)
+        dataset = Dataset.load_from_file(path, reader=reader)
+        svd = SVD(n_factors=50, n_epochs=20, random_state=42)
+        svd.fit(dataset.build_full_trainset())
+        return svd
+    finally:
+        os.remove(path)
 
 
 def predict_rating(svd: SVD | None, user_id: int, restaurant_id: int, global_mean: float = 3.0) -> float:
