@@ -50,6 +50,16 @@ def setup_db():
 
 
 @pytest.fixture
+def db():
+    """A session on the same in-memory database the app uses."""
+    session = TestSessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
 def client():
     from app.main import app
     from app.database import get_db as original_get_db

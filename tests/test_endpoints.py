@@ -2,7 +2,12 @@
 Minimal end-to-end tests — one per endpoint.
 Assumes conftest handles DB setup/teardown.
 """
+from datetime import datetime, timedelta, timezone
+
 import pytest
+
+from app.config import SESSION_TTL_HOURS
+from app.models import UserSession
 
 
 class TestAuth:
@@ -34,6 +39,25 @@ class TestAuth:
     def test_logout_ends_the_session(self, client, auth):
         assert client.post("/auth/logout", headers=auth).status_code == 200
         assert client.get("/auth/me", headers=auth).status_code == 401
+
+    def test_expired_session_gets_401_and_next_login_deletes_it(self, client, auth, db):
+        row = db.query(UserSession).one()
+        row.created_at = datetime.now(timezone.utc) - timedelta(hours=SESSION_TTL_HOURS + 1)
+        db.commit()
+
+        assert client.get("/auth/me", headers=auth).status_code == 401
+
+        resp = client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "flavormatch123"},
+        )
+        assert resp.status_code == 200
+
+        db.expire_all()
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=SESSION_TTL_HOURS)
+        assert db.query(UserSession).filter(UserSession.created_at <= cutoff).count() == 0
+        # The expired row is gone and the new login left one row behind.
+        assert db.query(UserSession).count() == 1
 
     def test_users_returns_only_the_session_user(self, client, auth):
         resp = client.get("/users", headers=auth)
