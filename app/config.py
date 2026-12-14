@@ -21,6 +21,13 @@ COLD_START_MIN_RATINGS: int = int(os.getenv("COLD_START_MIN_RATINGS", "2"))
 # A login session ends this many hours after the person signed in.
 SESSION_TTL_HOURS: float = float(os.getenv("SESSION_TTL_HOURS", "168"))
 
+# Failed logins and new accounts are limited for each client IP.
+LOGIN_MAX_FAILURES: int = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+LOGIN_EMAIL_MAX_FAILURES: int = int(os.getenv("LOGIN_EMAIL_MAX_FAILURES", "10"))
+LOGIN_WINDOW_MINUTES: float = float(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
+SIGNUP_MAX_ATTEMPTS: int = int(os.getenv("SIGNUP_MAX_ATTEMPTS", "10"))
+SIGNUP_WINDOW_MINUTES: float = float(os.getenv("SIGNUP_WINDOW_MINUTES", "60"))
+
 MAX_DISTANCE_KM: float = float(os.getenv("MAX_DISTANCE_KM", "25.0"))
 DEFAULT_LAT: float = float(os.getenv("DEFAULT_LAT", "-1.2833"))
 DEFAULT_LON: float = float(os.getenv("DEFAULT_LON", "36.8167"))

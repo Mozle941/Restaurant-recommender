@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, Depends, Header, HTTPException, Query
+from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -13,7 +13,15 @@ from sqlalchemy import func
 
 from app.auth import MIN_LENGTH as PASSWORD_MIN_LENGTH
 from app.auth import hash_password, verify_password
-from app.config import SESSION_TTL_HOURS
+from app.config import (
+    LOGIN_EMAIL_MAX_FAILURES,
+    LOGIN_MAX_FAILURES,
+    LOGIN_WINDOW_MINUTES,
+    SESSION_TTL_HOURS,
+    SIGNUP_MAX_ATTEMPTS,
+    SIGNUP_WINDOW_MINUTES,
+)
+from app import ratelimit
 from app.database import get_db, SessionLocal
 from app.models import User, Restaurant, Rating, UserPreference, UserSession
 from app.content_based import compute_similarity_scores
@@ -95,6 +103,21 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _client_key(request: Request, scope: str) -> str:
+    """One counter for each client IP and scope."""
+    host = request.client.host if request.client else "unknown"
+    return f"{scope}:{host}"
+
+
+def _too_many(key: str, message: str, window_seconds: float) -> HTTPException:
+    wait = ratelimit.retry_after(key, window_seconds)
+    return HTTPException(
+        429,
+        f"{message} Try again in {wait} seconds.",
+        headers={"Retry-After": str(wait)},
+    )
+
+
 def _session_cutoff() -> datetime:
     """Sessions that started before this time are over."""
     return datetime.now(timezone.utc) - timedelta(hours=SESSION_TTL_HOURS)
@@ -133,15 +156,31 @@ def _own_user(user_id: int, user: User) -> User:
 
 
 @app.post("/auth/login")
-def login(payload: dict, db: Session = Depends(get_db)):
+def login(request: Request, payload: dict, db: Session = Depends(get_db)):
     email = str(payload.get("email", "")).strip().lower()
     password = str(payload.get("password", ""))
     if not email or not password:
         raise HTTPException(400, "Email and password are required")
 
+    # One limit for the IP and one for the email. Many IPs must not give
+    # many tries at one password.
+    login_window = LOGIN_WINDOW_MINUTES * 60
+    keys = (
+        (_client_key(request, "login"), LOGIN_MAX_FAILURES, "Too many failed logins from this address."),
+        (f"login-email:{email}", LOGIN_EMAIL_MAX_FAILURES, "Too many failed logins for this email."),
+    )
+    for key, limit, message in keys:
+        if ratelimit.is_limited(key, limit, login_window):
+            raise _too_many(key, message, login_window)
+
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(password, user.password_hash or ""):
+        for key, _, _ in keys:
+            ratelimit.note(key)
         raise HTTPException(401, "Email or password is not correct")
+
+    for key, _, _ in keys:
+        ratelimit.clear(key)
 
     # Old rows are cleared here, so the table does not grow without limit.
     _drop_expired_sessions(db)
@@ -175,7 +214,13 @@ def read_me(user: User = Depends(current_user)):
 
 
 @app.post("/users")
-def create_user(payload: dict, db: Session = Depends(get_db)):
+def create_user(request: Request, payload: dict, db: Session = Depends(get_db)):
+    signup_window = SIGNUP_WINDOW_MINUTES * 60
+    signup_key = _client_key(request, "signup")
+    if ratelimit.is_limited(signup_key, SIGNUP_MAX_ATTEMPTS, signup_window):
+        raise _too_many(signup_key, "Too many new accounts from here.", signup_window)
+    ratelimit.note(signup_key)
+
     name = payload.get("name", "").strip()
     email = payload.get("email", "").strip()
     if not name:

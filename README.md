@@ -99,6 +99,20 @@ The login page also shows this password, so the demo works without this file. Th
 
 Because sessions are rows in the database, a server restart keeps people signed in.
 
+## Limits on login and sign-up
+
+A script can guess passwords. To slow it down, the API counts tries for each client IP.
+
+- A failed login counts, for the client IP and for the email address.
+- After 5 failures from one IP in 15 minutes, `POST /auth/login` returns `429` with a `Retry-After` header.
+- After 10 failures for one email in 15 minutes, `POST /auth/login` returns `429`, even from other IP addresses.
+- The right password does not get in until the window passes. A correct login clears both counts.
+- `POST /users` (sign-up) takes 10 tries in 60 minutes from one IP, then returns `429`.
+
+Change the numbers with `LOGIN_MAX_FAILURES`, `LOGIN_EMAIL_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`, `SIGNUP_MAX_ATTEMPTS` and `SIGNUP_WINDOW_MINUTES`.
+
+The counts live in the memory of one server process. A restart clears them, and each worker process keeps its own counts. The limit for each email can lock a person out for 15 minutes if someone else tries their address. The email limit is higher than the IP limit because of this.
+
 You can only read or change your own account. A request for another `user_id` gets `403`.
 
 ### Session table

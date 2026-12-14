@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import ratelimit
 from app.database import Base, get_db
 from app.seed_data import (
     DEMO_PASSWORD,
@@ -37,6 +38,7 @@ def _override_get_db():
 @pytest.fixture(autouse=True)
 def setup_db():
     """Create tables and seed data before each test."""
+    ratelimit.reset()
     Base.metadata.create_all(bind=TEST_ENGINE)
     db = TestSessionLocal()
     _create_users(db)

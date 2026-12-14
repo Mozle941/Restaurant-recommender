@@ -6,7 +6,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.config import SESSION_TTL_HOURS
+from fastapi.testclient import TestClient
+
+from app.config import (
+    LOGIN_EMAIL_MAX_FAILURES,
+    LOGIN_MAX_FAILURES,
+    SESSION_TTL_HOURS,
+    SIGNUP_MAX_ATTEMPTS,
+)
 from app.models import UserSession
 
 
@@ -58,6 +65,50 @@ class TestAuth:
         assert db.query(UserSession).filter(UserSession.created_at <= cutoff).count() == 0
         # The expired row is gone and the new login left one row behind.
         assert db.query(UserSession).count() == 1
+
+    def test_repeated_failed_logins_are_blocked(self, client):
+        wrong = {"email": "alice@example.com", "password": "nope"}
+        for _ in range(LOGIN_MAX_FAILURES):
+            assert client.post("/auth/login", json=wrong).status_code == 401
+
+        # The right password does not get in while the IP is over the limit.
+        resp = client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "flavormatch123"},
+        )
+        assert resp.status_code == 429
+        assert int(resp.headers["retry-after"]) > 0
+        assert "Too many failed logins" in resp.json()["detail"]
+
+    def test_login_limit_for_each_email_blocks_many_ips(self, client):
+        from app.main import app
+
+        wrong = {"email": "alice@example.com", "password": "nope"}
+        for index in range(LOGIN_EMAIL_MAX_FAILURES):
+            # A new address each time, so only the email count grows.
+            other = TestClient(app, client=(f"10.0.0.{index}", 50000))
+            assert other.post("/auth/login", json=wrong).status_code == 401
+
+        fresh = TestClient(app, client=("10.0.0.200", 50000))
+        resp = fresh.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "flavormatch123"},
+        )
+        assert resp.status_code == 429
+        assert "this email" in resp.json()["detail"]
+        assert int(resp.headers["retry-after"]) > 0
+
+    def test_good_login_clears_failed_logins(self, client):
+        wrong = {"email": "alice@example.com", "password": "nope"}
+        for _ in range(LOGIN_MAX_FAILURES - 1):
+            assert client.post("/auth/login", json=wrong).status_code == 401
+        assert client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": "flavormatch123"},
+        ).status_code == 200
+
+        # The count starts again, so the next try is still a plain 401.
+        assert client.post("/auth/login", json=wrong).status_code == 401
 
     def test_users_returns_only_the_session_user(self, client, auth):
         resp = client.get("/users", headers=auth)
@@ -166,6 +217,21 @@ class TestCreateUser:
             "email": "alice@example.com",  # already exists in seed data
         })
         assert resp.status_code == 409
+
+    def test_create_user_limit(self, client):
+        for index in range(SIGNUP_MAX_ATTEMPTS):
+            resp = client.post("/users", json={
+                "name": f"New {index}",
+                "email": f"new{index}@example.com",
+            })
+            assert resp.status_code == 200
+
+        resp = client.post("/users", json={
+            "name": "One More",
+            "email": "onemore@example.com",
+        })
+        assert resp.status_code == 429
+        assert int(resp.headers["retry-after"]) > 0
 
 
 class TestGetRestaurant:
