@@ -255,6 +255,23 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
 
         <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+        <div class="modal-overlay" id="session-overlay" role="dialog" aria-modal="true" aria-labelledby="session-overlay-title">
+            <div class="modal">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="session-overlay-title">Your session has ended</h2>
+                        <span class="modal-sub">Log in again to keep going</span>
+                    </div>
+                </div>
+                <div class="modal-body">
+                    <p>A login ends 7 days after you sign in. This page can no longer load your data.</p>
+                    <div class="modal-actions">
+                        <a class="btn btn-primary btn-block" href="/login">Log in</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="modal-overlay" id="register-overlay">
             <div class="modal">
                 <div class="modal-header">

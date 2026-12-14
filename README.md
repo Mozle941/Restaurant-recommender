@@ -93,7 +93,7 @@ The login page also shows this password, so the demo works without this file. Th
 3. On success the server makes a random token and saves only its SHA-256 hash in the `user_sessions` table. The plain token goes back to the browser.
 4. The browser keeps the token in `localStorage` under `flavormatch.token`. Each API call sends it as `Authorization: Bearer <token>`.
 5. The server finds your session row from the token hash, then gives you the matching user. A missing or unknown token gets `401`.
-6. A session ends 168 hours (7 days) after the login. You can change this with `SESSION_TTL_HOURS`. An old token gets `401`, and the app sends you back to the login page.
+6. A session ends 168 hours (7 days) after the login. You can change this with `SESSION_TTL_HOURS`. An old token gets `401`, and the app sends you back to the login page with a short message. If that page change is blocked, a dialog offers a "Log in" link instead.
 7. Expired rows are deleted during the next login, so the table does not grow without limit.
 8. Logout calls `POST /auth/logout` and deletes that session row. The token stops working at once.
 

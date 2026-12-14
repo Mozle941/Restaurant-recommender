@@ -42,9 +42,25 @@ function sessionToken() {
     return localStorage.getItem(TOKEN_KEY) || '';
 }
 
-function endSession() {
+const SESSION_ENDED_KEY = 'flavormatch.sessionEnded';
+
+function showSessionEnded() {
+    const overlay = $('#session-overlay');
+    if (overlay) overlay.classList.add('active');
+}
+
+function endSession(reason = '') {
     localStorage.removeItem(TOKEN_KEY);
+    try {
+        if (reason) sessionStorage.setItem(SESSION_ENDED_KEY, reason);
+    } catch (e) {
+        /* the message is a nicety; the redirect still works */
+    }
     window.location.replace('/login');
+    // If the page is still here later, the redirect did not happen. Show a way out.
+    setTimeout(() => {
+        if (!document.hidden) showSessionEnded();
+    }, 1200);
 }
 
 async function api(url, options = {}) {
@@ -58,8 +74,10 @@ async function api(url, options = {}) {
         ...options,
     });
     if (resp.status === 401) {
-        endSession();
-        throw new Error('Your session has ended; log in again');
+        const ended = new Error('Your session has ended; log in again');
+        ended.sessionEnded = true;
+        endSession('Your session has ended. Log in again.');
+        throw ended;
     }
     if (!resp.ok) {
         const err = await resp.json().catch(() => ({ detail: resp.statusText }));
@@ -182,6 +200,10 @@ async function loadSession() {
     try {
         setCurrentUser(await api('/auth/me'));
     } catch (e) {
+        if (e.sessionEnded) {
+            showSessionEnded();
+            return;
+        }
         toast(`Could not load your account: ${e.message}`, 'error');
     }
 }

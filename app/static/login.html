@@ -147,6 +147,15 @@
             errorBox.classList.add('show');
         }
 
+        // The app sends the person here when a login ends; say why.
+        try {
+            const reason = sessionStorage.getItem('flavormatch.sessionEnded');
+            sessionStorage.removeItem('flavormatch.sessionEnded');
+            if (reason) showError(reason);
+        } catch (e) {
+            /* storage can be blocked; the page still works */
+        }
+
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             errorBox.classList.remove('show');
