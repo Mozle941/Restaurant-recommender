@@ -8,6 +8,7 @@ import pytest
 
 from fastapi.testclient import TestClient
 
+from app import ratelimit
 from app.config import (
     LOGIN_EMAIL_MAX_FAILURES,
     LOGIN_MAX_FAILURES,
@@ -83,13 +84,15 @@ class TestAuth:
     def test_login_limit_for_each_email_blocks_many_ips(self, client):
         from app.main import app
 
+        def from_ip(host):
+            return TestClient(app, client=(host, 50000))
+
         wrong = {"email": "alice@example.com", "password": "nope"}
         for index in range(LOGIN_EMAIL_MAX_FAILURES):
             # A new address each time, so only the email count grows.
-            other = TestClient(app, client=(f"10.0.0.{index}", 50000))
-            assert other.post("/auth/login", json=wrong).status_code == 401
+            assert from_ip(f"10.0.0.{index}").post("/auth/login", json=wrong).status_code == 401
 
-        fresh = TestClient(app, client=("10.0.0.200", 50000))
+        fresh = from_ip("10.0.0.200")
         resp = fresh.post(
             "/auth/login",
             json={"email": "alice@example.com", "password": "flavormatch123"},
@@ -246,6 +249,17 @@ class TestGetRestaurant:
     def test_get_restaurant_not_found(self, client):
         resp = client.get("/restaurants/999")
         assert resp.status_code == 404
+
+
+class TestRateLimitStore:
+    def test_store_drops_the_oldest_keys_at_the_cap(self, monkeypatch):
+        monkeypatch.setattr(ratelimit, "MAX_KEYS", 3)
+        for index in range(5):
+            ratelimit.note(f"ip:{index}")
+
+        assert len(ratelimit._events) == 3
+        assert "ip:4" in ratelimit._events
+        assert "ip:0" not in ratelimit._events
 
 
 class TestCollaborativeModel:

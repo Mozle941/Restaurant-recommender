@@ -162,25 +162,24 @@ def login(request: Request, payload: dict, db: Session = Depends(get_db)):
     if not email or not password:
         raise HTTPException(400, "Email and password are required")
 
-    # One limit for the IP and one for the email. Many IPs must not give
-    # many tries at one password.
-    login_window = LOGIN_WINDOW_MINUTES * 60
-    keys = (
-        (_client_key(request, "login"), LOGIN_MAX_FAILURES, "Too many failed logins from this address."),
-        (f"login-email:{email}", LOGIN_EMAIL_MAX_FAILURES, "Too many failed logins for this email."),
-    )
-    for key, limit, message in keys:
-        if ratelimit.is_limited(key, limit, login_window):
-            raise _too_many(key, message, login_window)
+    # A failed try counts for the IP and for the email, so many IPs cannot
+    # give many tries at one password.
+    window = LOGIN_WINDOW_MINUTES * 60
+    by_ip = _client_key(request, "login")
+    by_email = f"login-email:{email}"
+    if ratelimit.is_limited(by_ip, LOGIN_MAX_FAILURES, window):
+        raise _too_many(by_ip, "Too many failed logins from this address.", window)
+    if ratelimit.is_limited(by_email, LOGIN_EMAIL_MAX_FAILURES, window):
+        raise _too_many(by_email, "Too many failed logins for this email.", window)
 
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(password, user.password_hash or ""):
-        for key, _, _ in keys:
-            ratelimit.note(key)
+        ratelimit.note(by_ip)
+        ratelimit.note(by_email)
         raise HTTPException(401, "Email or password is not correct")
 
-    for key, _, _ in keys:
-        ratelimit.clear(key)
+    ratelimit.clear(by_ip)
+    ratelimit.clear(by_email)
 
     # Old rows are cleared here, so the table does not grow without limit.
     _drop_expired_sessions(db)
@@ -215,11 +214,11 @@ def read_me(user: User = Depends(current_user)):
 
 @app.post("/users")
 def create_user(request: Request, payload: dict, db: Session = Depends(get_db)):
-    signup_window = SIGNUP_WINDOW_MINUTES * 60
-    signup_key = _client_key(request, "signup")
-    if ratelimit.is_limited(signup_key, SIGNUP_MAX_ATTEMPTS, signup_window):
-        raise _too_many(signup_key, "Too many new accounts from here.", signup_window)
-    ratelimit.note(signup_key)
+    window = SIGNUP_WINDOW_MINUTES * 60
+    by_ip = _client_key(request, "signup")
+    if ratelimit.is_limited(by_ip, SIGNUP_MAX_ATTEMPTS, window):
+        raise _too_many(by_ip, "Too many new accounts from here.", window)
+    ratelimit.note(by_ip)
 
     name = payload.get("name", "").strip()
     email = payload.get("email", "").strip()
