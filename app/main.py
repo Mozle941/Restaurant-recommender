@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +13,7 @@ from sqlalchemy import func
 
 from app.auth import MIN_LENGTH as PASSWORD_MIN_LENGTH
 from app.auth import hash_password, verify_password
+from app.config import SESSION_TTL_HOURS
 from app.database import get_db, SessionLocal
 from app.models import User, Restaurant, Rating, UserPreference, UserSession
 from app.content_based import compute_similarity_scores
@@ -93,6 +95,17 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _session_cutoff() -> datetime:
+    """Sessions that started before this time are over."""
+    return datetime.now(timezone.utc) - timedelta(hours=SESSION_TTL_HOURS)
+
+
+def _drop_expired_sessions(db: Session) -> None:
+    db.query(UserSession).filter(
+        UserSession.created_at <= _session_cutoff()
+    ).delete(synchronize_session=False)
+
+
 def current_user(
     authorization: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
@@ -105,6 +118,7 @@ def current_user(
             db.query(User)
             .join(UserSession, UserSession.user_id == User.id)
             .filter(UserSession.token_hash == _hash_token(token))
+            .filter(UserSession.created_at > _session_cutoff())
             .first()
         )
     if not user:
@@ -128,6 +142,9 @@ def login(payload: dict, db: Session = Depends(get_db)):
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(password, user.password_hash or ""):
         raise HTTPException(401, "Email or password is not correct")
+
+    # Old rows are cleared here, so the table does not grow without limit.
+    _drop_expired_sessions(db)
 
     token = secrets.token_urlsafe(32)
     db.add(UserSession(token_hash=_hash_token(token), user_id=user.id))

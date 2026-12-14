@@ -18,6 +18,9 @@ if abs(_COLLAB_WEIGHT_SUM - 1.0) > 1e-6:
 
 COLD_START_MIN_RATINGS: int = int(os.getenv("COLD_START_MIN_RATINGS", "2"))
 
+# A login session ends this many hours after the person signed in.
+SESSION_TTL_HOURS: float = float(os.getenv("SESSION_TTL_HOURS", "168"))
+
 MAX_DISTANCE_KM: float = float(os.getenv("MAX_DISTANCE_KM", "25.0"))
 DEFAULT_LAT: float = float(os.getenv("DEFAULT_LAT", "-1.2833"))
 DEFAULT_LON: float = float(os.getenv("DEFAULT_LON", "36.8167"))

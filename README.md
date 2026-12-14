@@ -93,9 +93,11 @@ The login page also shows this password, so the demo works without this file. Th
 3. On success the server makes a random token and saves only its SHA-256 hash in the `user_sessions` table. The plain token goes back to the browser.
 4. The browser keeps the token in `localStorage` under `flavormatch.token`. Each API call sends it as `Authorization: Bearer <token>`.
 5. The server finds your session row from the token hash, then gives you the matching user. A missing or unknown token gets `401`.
-6. Logout calls `POST /auth/logout` and deletes that session row. The token stops working at once.
+6. A session ends 168 hours (7 days) after the login. You can change this with `SESSION_TTL_HOURS`. An old token gets `401`, and the app sends you back to the login page.
+7. Expired rows are deleted during the next login, so the table does not grow without limit.
+8. Logout calls `POST /auth/logout` and deletes that session row. The token stops working at once.
 
-Because sessions are rows in the database, a server restart keeps people signed in. Two limits apply today: sessions have no expiry time, and old rows are not cleaned up.
+Because sessions are rows in the database, a server restart keeps people signed in.
 
 You can only read or change your own account. A request for another `user_id` gets `403`.
 
@@ -107,7 +109,7 @@ Table `user_sessions`:
 | ------------ | ------------------------ | -------------------------------------- |
 | `token_hash` | `VARCHAR(64)`, primary key | SHA-256 of the token, hex              |
 | `user_id`    | `INTEGER`, not null      | Points to `users.id`; deleted with the user |
-| `created_at` | `TIMESTAMPTZ`            | Server time of the login               |
+| `created_at` | `TIMESTAMPTZ`            | Server time of the login. The session ends `SESSION_TTL_HOURS` later |
 
 ## Endpoints
 
@@ -160,6 +162,7 @@ curl -s "http://localhost:8000/recommendations/$ID" \
 | Env Variable             | Default       | Description                               |
 | ------------------------ | ------------- | ----------------------------------------- |
 | `DATABASE_URL`           | —             | PostgreSQL connection string              |
+| `SESSION_TTL_HOURS`      | `168`         | Hours a login session stays valid         |
 | `COLLAB_WEIGHT`          | `0.6`         | Collaborative filtering weight in hybrid  |
 | `CONTENT_WEIGHT`         | `0.4`         | Content-based weight in hybrid            |
 | `COLD_START_MIN_RATINGS` | `2`           | Min ratings before collab kicks in        |
@@ -194,6 +197,6 @@ Cold-start users (< 2 ratings) receive pure content-based scores (α=0, β=1).
 
 ## Known limits
 
-- Session rows never expire.
+- Expired sessions are cleared on login only, not by a timer.
 - `POST /users` and `GET /restaurants` need no token.
 - The order screen is a demo with a fixed total. The database stores a price tier, not a price.
