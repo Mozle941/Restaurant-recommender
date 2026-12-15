@@ -264,10 +264,20 @@ function skeletonMarkup() {
         </article>`;
 }
 
+function openOnKey(el, fn) {
+    el.addEventListener('click', fn);
+    el.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fn();
+        }
+    });
+}
+
 function matchCard(r) {
     const strength = strengthFor(r.score ?? 0);
     return `
-        <article class="match-card match-card--top" data-id="${r.id}" tabindex="0" role="button"
+        <article class="match-card" data-id="${r.id}" tabindex="0" role="button"
                  aria-label="${escapeHtml(r.name)}, ${STRENGTH_LABEL[strength]}">
             <div class="match-photo" aria-hidden="true"><span class="badge">${STRENGTH_LABEL[strength]}</span></div>
             <div class="match-body">
@@ -319,7 +329,7 @@ function renderMatches() {
             const rest = top ? list.slice(1) : list;
             container.innerHTML = `
                 ${top ? matchCard(top) : ''}
-                <div class="row" style="margin-top: 4px">
+                <div class="row">
                     <h2 class="title-2">More picks</h2>
                     <span class="foot" id="matches-count"></span>
                 </div>
@@ -329,14 +339,7 @@ function renderMatches() {
         }
 
         container.querySelectorAll('[data-id]').forEach((card) => {
-            const open = () => showRestaurantDetail(Number(card.dataset.id));
-            card.addEventListener('click', open);
-            card.addEventListener('keydown', (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    open();
-                }
-            });
+            openOnKey(card, () => showRestaurantDetail(Number(card.dataset.id)));
         });
     }
 
@@ -406,13 +409,7 @@ function createBrowseCard(r) {
         </div>
         <span class="chev" aria-hidden="true">${CHEVRON}</span>`;
 
-    card.addEventListener('click', () => showRestaurantDetail(r.id));
-    card.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            showRestaurantDetail(r.id);
-        }
-    });
+    openOnKey(card, () => showRestaurantDetail(r.id));
     return card;
 }
 
@@ -460,7 +457,7 @@ function renderBrowse() {
 
     if (state.browseHasMore) {
         const more = document.createElement('button');
-        more.className = 'btn btn-outline btn-block load-more';
+        more.className = 'btn btn-outline btn-block';
         more.textContent = 'Load more restaurants';
         more.addEventListener('click', () => loadRestaurants());
         container.appendChild(more);
@@ -755,9 +752,7 @@ function renderWizardStep() {
         chip.className = step.single ? 'chip chip--row' : 'chip';
         const isSelected = step.single ? selected === option.value : selected.has(option.value);
         chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-        chip.innerHTML = step.single && option.hint
-            ? `<span>${escapeHtml(option.label)}</span><span class="chip-hint">${escapeHtml(option.hint)}</span>`
-            : (step.single ? '' : CHECK) + escapeHtml(option.label);
+        chip.innerHTML = step.single ? escapeHtml(option.label) : CHECK + escapeHtml(option.label);
 
         chip.addEventListener('click', () => {
             if (step.single) {
@@ -1103,8 +1098,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const session = await login.json();
 
             localStorage.setItem(TOKEN_KEY, session.token);
-            localStorage.removeItem('flavormatch.userId');
-            localStorage.removeItem('flavormatch.userName');
             $('#register-form').reset();
             $('#register-overlay').classList.remove('active');
             setCurrentUser(session.user);

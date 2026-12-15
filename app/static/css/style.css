@@ -65,7 +65,7 @@ body {
 }
 
 h1, h2, h3 { font-weight: 700; line-height: 1.15; }
-button, input, select { font-family: inherit; color: inherit; }
+button, input { font-family: inherit; color: inherit; }
 strong { font-weight: 600; }
 a { color: var(--accent); }
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -80,7 +80,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
     border: 0;
 }
 
-.muted { color: var(--muted); font-size: 13px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -162,11 +161,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
     gap: 8px;
 }
 
-.screen-title-hint {
-    margin: 0;
-    color: var(--muted);
-}
-
 .dock {
     position: absolute;
     left: 16px;
@@ -242,7 +236,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     flex-shrink: 0;
 }
 
-.badge--strong { background: var(--tint); color: var(--tint-text); }
 .badge--fair { background: var(--fill); color: var(--muted); }
 .badge--weak { background: transparent; color: var(--muted); border: 1px solid var(--sep); }
 .badge--muted { background: var(--fill); color: var(--muted); }
@@ -378,9 +371,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     text-align: left;
 }
 
-.chip-hint { font-size: 13px; color: var(--muted); }
-.chip[aria-pressed='true'] .chip-hint { color: var(--on-accent); opacity: 0.8; }
-
 .seg {
     display: flex;
     padding: 2px;
@@ -501,8 +491,7 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 
 .match-reason svg { color: var(--accent); flex: none; }
 
-.match-row .title-3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.match-row .foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.match-row .title-3, .restaurant-row .title-3, .match-row .foot, .restaurant-row .foot, #profile-greeting { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .skeleton-card { cursor: default; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 
@@ -525,10 +514,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 /* ==============================
    Restaurants (browse)
    ============================== */
-.restaurant-row .title-3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.restaurant-row .foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.load-more { margin-top: 4px; }
-
 /* ==============================
    Nearby (map)
    ============================== */
@@ -572,7 +557,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 .map-marker--strong span { width: 22px; height: 22px; }
 .map-marker--fair span { width: 16px; height: 16px; background: #a07ccc; border-width: 0; box-shadow: none; }
 .map-marker--weak span { width: 16px; height: 16px; background: transparent; border: 3px solid var(--accent); }
-.map-marker--plain span { width: 18px; height: 18px; }
 .map-marker--user span { width: 12px; height: 12px; background: #1c1c1e; border: 2px solid #ffffff; box-shadow: 0 0 0 10px rgba(28, 28, 30, 0.12); }
 
 .map-seg {
@@ -620,8 +604,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     color: var(--muted);
 }
 
-.map-legend[hidden] { display: none; }
-
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 
 .legend-swatch {
@@ -637,13 +619,9 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 
 .selected-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 
-.map-sheet .btn-primary { width: 100%; }
-
 /* ==============================
    Preferences wizard
    ============================== */
-.wizard-head { margin-bottom: 0; }
-
 .progress {
     display: flex;
     gap: 6px;
@@ -666,15 +644,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     font-size: 13px;
 }
 
-.wizard-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    align-items: stretch;
-}
-
-.wizard-actions .link-btn { justify-content: center; }
-
 .done-panel {
     position: absolute;
     inset: 0;
@@ -686,8 +655,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     padding: 0 32px 120px;
     text-align: center;
 }
-
-.done-panel[hidden] { display: none; }
 
 .check-icon {
     width: 96px;
@@ -705,10 +672,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 /* ==============================
    You (profile / settings)
    ============================== */
-.person-row .title-3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-.person-row .foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 .avatar {
     width: 56px;
     height: 56px;
@@ -762,16 +725,12 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 /* ==============================
    Confirm order
    ============================== */
-#order-section.active { display: block; }
-
 .scrim {
     position: absolute;
     inset: 0;
     background: rgba(0, 0, 0, 0.38);
     z-index: 1;
 }
-
-.scrim[hidden] { display: none; }
 
 .order-sheet {
     position: absolute;
@@ -788,8 +747,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     gap: 12px;
     overflow-y: auto;
 }
-
-.order-sheet[hidden] { display: none; }
 
 .order-sheet h1 { flex: 1; }
 
@@ -809,8 +766,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     cursor: pointer;
 }
 
-.order-total { font-weight: 600; }
-
 .order-dock {
     position: absolute;
     left: 16px;
@@ -819,14 +774,10 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     z-index: 6;
 }
 
-.order-dock[hidden] { display: none; }
-
 .charge-note {
     text-align: center;
     margin-bottom: 12px;
 }
-
-.charge-note[hidden] { display: none; }
 
 .order-done {
     position: absolute;
@@ -839,8 +790,6 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     text-align: center;
     padding: 0 32px 80px;
 }
-
-.order-done[hidden] { display: none; }
 
 .done-check {
     width: 136px;
@@ -1080,10 +1029,10 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
 
 .modal-actions { display: flex; flex-direction: column; gap: 8px; }
 
-.form-group { margin-bottom: 12px; }
-.form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding-left: 4px; }
+.form-group, .auth-field { margin-bottom: 12px; }
+.form-group label, .auth-field label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding-left: 4px; }
 
-.form-input {
+.form-input, .auth-field input {
     width: 100%;
     min-height: 44px;
     padding: 0 12px;
@@ -1094,8 +1043,8 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
     font-size: 17px;
 }
 
-.form-input:focus { outline: none; border-color: var(--accent); }
-.form-input::placeholder { color: var(--muted); opacity: 0.7; }
+.form-input:focus, .auth-field input:focus { outline: none; border-color: var(--accent); }
+.form-input::placeholder, .auth-field input::placeholder { color: var(--muted); opacity: 0.7; }
 .form-row { display: flex; gap: 12px; }
 .form-row .form-group { flex: 1; }
 
@@ -1280,23 +1229,6 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
 
 .auth-card h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1; }
 .auth-sub { color: var(--muted); font-size: 15px; margin-top: 4px; margin-bottom: 20px; }
-
-.auth-field { margin-bottom: 12px; }
-.auth-field label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding-left: 4px; }
-
-.auth-field input {
-    width: 100%;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    background: var(--fill);
-    color: var(--text);
-    font-size: 17px;
-}
-
-.auth-field input:focus { outline: none; border-color: var(--accent); }
-.auth-field input::placeholder { color: var(--muted); opacity: 0.7; }
 
 .auth-error {
     display: none;

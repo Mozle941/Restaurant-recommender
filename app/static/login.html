@@ -96,8 +96,6 @@
                 }
                 const session = await resp.json();
                 localStorage.setItem('flavormatch.token', session.token);
-                localStorage.removeItem('flavormatch.userId');
-                localStorage.removeItem('flavormatch.userName');
                 window.location.replace('/');
             } catch (e) {
                 showError(e.message);
