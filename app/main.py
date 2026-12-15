@@ -68,6 +68,14 @@ def serve_index():
     raise HTTPException(404, "index.html not found")
 
 
+@app.get("/welcome")
+def serve_landing():
+    landing = STATIC_DIR / "landing.html"
+    if landing.is_file():
+        return FileResponse(str(landing))
+    raise HTTPException(404, "landing.html not found")
+
+
 @app.get("/login")
 def serve_login():
     login = STATIC_DIR / "login.html"

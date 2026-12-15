@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#cdb4db" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f7" />
     <title>FlavorMatch — Log in</title>
     <script>
         try {
@@ -13,93 +13,7 @@
             document.documentElement.dataset.theme = 'light';
         }
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" />
     <link rel="stylesheet" href="/static/css/style.css" />
-    <style>
-        .auth-page {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            padding: var(--space-5);
-        }
-
-        .auth {
-            width: 100%;
-            max-width: 400px;
-        }
-
-        .auth-brand {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: var(--space-2);
-            margin-bottom: var(--space-6);
-            font-size: 1.2rem;
-            font-weight: 600;
-        }
-
-        .auth-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-card);
-            box-shadow: var(--shadow-lg);
-            padding: var(--space-6);
-        }
-
-        .auth-card h1 { font-size: 1.4rem; margin-bottom: var(--space-1); }
-        .auth-sub { color: var(--muted); font-size: 0.9rem; margin-bottom: var(--space-6); }
-
-        .auth-field { margin-bottom: var(--space-4); }
-
-        .auth-field label {
-            display: block;
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-bottom: var(--space-2);
-        }
-
-        .auth-field input {
-            width: 100%;
-            min-height: 44px;
-            padding: var(--space-3) var(--space-4);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-button);
-            background: var(--bg);
-            font-size: 0.95rem;
-        }
-
-        .auth-field input:focus { border-color: var(--accent); background: var(--surface); }
-
-        .auth-error {
-            display: none;
-            background: var(--chip-bg);
-            color: var(--danger);
-            border: 1px solid var(--danger);
-            border-radius: var(--radius-button);
-            padding: var(--space-2) var(--space-3);
-            font-size: 0.85rem;
-            margin-bottom: var(--space-4);
-        }
-
-        .auth-error.show { display: block; }
-
-        .auth-hint {
-            margin-top: var(--space-5);
-            padding-top: var(--space-4);
-            border-top: 1px solid var(--border);
-            color: var(--muted);
-            font-size: 0.8rem;
-        }
-
-        .auth-hint code {
-            font-family: var(--font);
-            font-weight: 600;
-            color: var(--text);
-        }
-    </style>
 </head>
 <body>
     <main class="auth-page">

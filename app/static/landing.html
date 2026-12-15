@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#241338" />
+    <title>FlavorMatch</title>
+    <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+    <div class="phone">
+        <div class="app landing">
+            <svg class="landing-art" viewBox="0 0 390 520" aria-hidden="true">
+                <defs>
+                    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#f6f0fc" />
+                        <stop offset="1" stop-color="#c9b3e6" />
+                    </linearGradient>
+                    <linearGradient id="dish" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#9a76e0" />
+                        <stop offset="1" stop-color="#5a2f94" />
+                    </linearGradient>
+                    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+                        <stop offset="0" stop-color="#e6dcf1" stop-opacity="0.55" />
+                        <stop offset="1" stop-color="#e6dcf1" stop-opacity="0" />
+                    </radialGradient>
+                </defs>
+
+                <circle cx="195" cy="250" r="190" fill="url(#glow)" />
+                <ellipse cx="195" cy="400" rx="120" ry="18" fill="#1b0d2e" opacity="0.35" />
+                <circle cx="195" cy="238" r="150" fill="url(#plate)" />
+                <circle cx="195" cy="238" r="112" fill="#f8f3fd" />
+                <circle cx="195" cy="238" r="88" fill="url(#dish)" />
+                <path d="M195 178l12.5 33.5L241 224l-33.5 12.5L195 270l-12.5-33.5L149 224l33.5-12.5z" fill="#f6f0fc" />
+                <circle cx="118" cy="140" r="6" fill="#cdb4db" />
+                <circle cx="290" cy="168" r="4" fill="#e6dcf1" />
+                <circle cx="306" cy="316" r="7" fill="#cdb4db" />
+                <circle cx="82" cy="298" r="4" fill="#e6dcf1" />
+                <path d="M96 78l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#e6dcf1" opacity="0.9" />
+                <path d="M300 64l4 9 9 4-9 4-4 9-4-9-9-4 9-4z" fill="#cdb4db" opacity="0.8" />
+            </svg>
+
+            <div class="landing-copy">
+                <p class="landing-brand">
+                    <span aria-hidden="true">🍽️</span>
+                    <span>FlavorMatch</span>
+                </p>
+                <h1 class="landing-title">Find your<br /><span>next favourite</span><br />meal</h1>
+                <p class="landing-sub">Tell us what you like. FlavorMatch scores every restaurant for you and picks the best places near you.</p>
+            </div>
+
+            <div class="landing-cta">
+                <a class="landing-btn" href="/login">Get Started</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        try {
+            if (localStorage.getItem('flavormatch.token')) window.location.replace('/');
+        } catch (e) {
+            /* storage can be blocked; the page still works */
+        }
+    </script>
+</body>
+</html>

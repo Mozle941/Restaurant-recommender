@@ -97,11 +97,6 @@ function escapeHtml(value) {
     }[ch]));
 }
 
-function truncate(text, max) {
-    const value = String(text ?? '');
-    return value.length > max ? `${value.slice(0, max).trimEnd()}…` : value;
-}
-
 function distanceKm(a, b) {
     const R = 6371;
     const toRad = (deg) => (deg * Math.PI) / 180;
@@ -128,6 +123,18 @@ function strengthFor(score) {
 }
 
 const STRENGTH_LABEL = { strong: 'Strong match', fair: 'Fair match', weak: 'Weak match' };
+const STRENGTH_SHORT = { strong: 'Strong', fair: 'Fair', weak: 'Weak' };
+const SPARKLE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path></svg>';
+const CHEVRON = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>';
+
+function formatDistance(r) {
+    if (r.latitude == null || r.longitude == null) return '';
+    return `${distanceKm(userPoint(), r).toFixed(1)} km`;
+}
+
+function matchMeta(r) {
+    return [r.cuisine_type, r.price_tier, formatDistance(r)].filter(Boolean).join(' · ');
+}
 
 /* ---------- Theme ---------- */
 function currentTheme() {
@@ -167,17 +174,17 @@ function switchTab(tab) {
     const section = document.getElementById(SECTION_BY_TAB[tab]);
     if (section) section.classList.add('active');
 
-    $$('.nav-item, .tab-item').forEach((item) => {
-        const isActive = item.dataset.tab === tab || (tab === 'preferences' && item.dataset.tab === 'profile');
-        item.classList.toggle('active', isActive);
-        if (item.classList.contains('tab-item')) {
-            if (isActive) item.setAttribute('aria-current', 'page');
-            else item.removeAttribute('aria-current');
-        }
+    $$('.tab').forEach((item) => {
+        const isActive = item.dataset.tab === tab;
+        item.classList.toggle('on', isActive);
+        if (isActive) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
     });
 
-    document.body.classList.toggle('tabbar-hidden', tab === 'order');
-    $('.main-content')?.scrollTo(0, 0);
+    const fullScreen = ['order', 'preferences', 'about'];
+    document.body.classList.toggle('tabbar-hidden', fullScreen.includes(tab));
+    const scroller = section?.querySelector('.scroll');
+    if (scroller) scroller.scrollTop = 0;
     window.scrollTo(0, 0);
 
     if (tab === 'browse' && !state.browseLoaded) loadRestaurants({ reset: true });
@@ -211,13 +218,6 @@ function setCurrentUser(user) {
     state.currentUser = user;
 
     renderProfile();
-
-    const loc = $('#user-location');
-    if (loc) {
-        loc.textContent = user.latitude != null && user.longitude != null
-            ? `📍 ${user.latitude.toFixed(4)}, ${user.longitude.toFixed(4)}`
-            : '📍 Location not set';
-    }
 
     resetBrowse();
     loadPreferences();
@@ -260,34 +260,44 @@ function skeletonMarkup() {
         <article class="match-card skeleton-card" aria-hidden="true">
             <div class="sk sk--title"></div>
             <div class="sk sk--line"></div>
-            <div class="sk sk--line"></div>
             <div class="sk sk--short"></div>
         </article>`;
 }
 
-function matchCard(r, isTop) {
+function matchCard(r) {
     const strength = strengthFor(r.score ?? 0);
-    const badge = isTop ? 'Strong match' : STRENGTH_LABEL[strength];
-    const tags = (r.dietary_tags || [])
-        .slice(0, 3)
-        .map((tag) => `<span class="chip-static">${escapeHtml(tag)}</span>`)
-        .join('');
-    const rating = r.average_rating ? `★ ${r.average_rating.toFixed(1)}` : 'New';
-
     return `
-        <article class="match-card${isTop ? ' match-card--top' : ''}" data-id="${r.id}" tabindex="0" role="button"
-                 aria-label="${escapeHtml(r.name)}, ${badge}">
-            <div class="match-head">
-                <div>
-                    <h3 class="match-name">${escapeHtml(r.name)}</h3>
-                    <p class="match-meta">${escapeHtml(r.cuisine_type)} · ${escapeHtml(r.price_tier)}</p>
-                </div>
-                <span class="badge badge--${isTop ? 'strong' : strength}">${badge}</span>
+        <article class="match-card match-card--top" data-id="${r.id}" tabindex="0" role="button"
+                 aria-label="${escapeHtml(r.name)}, ${STRENGTH_LABEL[strength]}">
+            <div class="match-photo" aria-hidden="true"><span class="badge">${STRENGTH_LABEL[strength]}</span></div>
+            <div class="match-body">
+                <p class="title-2">${escapeHtml(r.name)}</p>
+                <p class="foot">${escapeHtml(matchMeta(r))}</p>
+                <p class="foot match-reason">${SPARKLE}${escapeHtml(matchReason(r))}</p>
             </div>
-            ${r.description ? `<p class="match-desc">${escapeHtml(truncate(r.description, 96))}</p>` : ''}
-            <div class="match-tags">${tags}</div>
-            <div class="match-foot"><span>${rating}</span><span>${Math.round((r.score ?? 0) * 100)}% match</span></div>
         </article>`;
+}
+
+function matchRow(r) {
+    const strength = strengthFor(r.score ?? 0);
+    return `
+        <article class="rw th rw--tap match-row" data-id="${r.id}" tabindex="0" role="button"
+                 aria-label="${escapeHtml(r.name)}, ${STRENGTH_LABEL[strength]}">
+            <div class="thumb" aria-hidden="true"></div>
+            <div class="grow">
+                <p class="title-3">${escapeHtml(r.name)}</p>
+                <p class="foot">${escapeHtml(matchMeta(r))}</p>
+            </div>
+            <span class="badge badge--${strength}">${STRENGTH_SHORT[strength]}</span>
+        </article>`;
+}
+
+function matchReason(r) {
+    if ((state.prefs.preferred_cuisines || []).includes(r.cuisine_type)) {
+        return `Because you like ${r.cuisine_type}`;
+    }
+    const rating = r.average_rating ? `★ ${r.average_rating.toFixed(1)}` : 'New';
+    return `${rating} · ${Math.round((r.score ?? 0) * 100)}% match`;
 }
 
 function renderMatches() {
@@ -304,11 +314,21 @@ function renderMatches() {
             </div>`;
     } else {
         const list = visibleMatches();
-        container.innerHTML = list.length
-            ? list.map((r, index) => matchCard(r, index === 0 && !state.query)).join('')
-            : `<div class="empty-state"><h3>No matches for that search</h3><p>Try another name or cuisine.</p></div>`;
+        if (list.length) {
+            const top = !state.query ? list[0] : null;
+            const rest = top ? list.slice(1) : list;
+            container.innerHTML = `
+                ${top ? matchCard(top) : ''}
+                <div class="row" style="margin-top: 4px">
+                    <h2 class="title-2">More picks</h2>
+                    <span class="foot" id="matches-count"></span>
+                </div>
+                <div class="grp">${rest.map(matchRow).join('')}</div>`;
+        } else {
+            container.innerHTML = `<div class="empty-state"><h3>No matches for that search</h3><p>Try another name or cuisine.</p></div>`;
+        }
 
-        container.querySelectorAll('.match-card[data-id]').forEach((card) => {
+        container.querySelectorAll('[data-id]').forEach((card) => {
             const open = () => showRestaurantDetail(Number(card.dataset.id));
             card.addEventListener('click', open);
             card.addEventListener('keydown', (event) => {
@@ -322,7 +342,8 @@ function renderMatches() {
 
     button.disabled = state.isLoadingMatches || !state.matchHasMore;
     button.textContent = state.isLoadingMatches ? 'Finding matches…' : 'Find my next match';
-    $('#matches-count').textContent = `${state.matches.length} of ${MATCH_MAX}`;
+    const count = $('#matches-count');
+    if (count) count.textContent = `${state.matches.length} of ${MATCH_MAX}`;
 }
 
 function renderMatchesLoading() {
@@ -371,27 +392,19 @@ async function loadMatches({ reset = false } = {}) {
 /* ---------- Browse ---------- */
 function createBrowseCard(r) {
     const card = document.createElement('article');
-    card.className = 'restaurant-card';
+    card.className = 'rw th rw--tap restaurant-row';
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', r.name);
-    const tags = (r.dietary_tags || [])
-        .map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`)
-        .join('');
+    const rating = r.average_rating ? `★ ${r.average_rating.toFixed(1)}` : 'New';
 
     card.innerHTML = `
-        <div class="restaurant-card-top">
-            <div class="restaurant-name">
-                <span>${escapeHtml(r.name)}</span>
-                <span class="price-tier">${escapeHtml(r.price_tier)}</span>
-            </div>
-            <span class="restaurant-cuisine">${escapeHtml(r.cuisine_type)}</span>
-            <div class="restaurant-meta">
-                <span>★ ${r.average_rating ? r.average_rating.toFixed(1) : '—'}</span>
-                <span>${truncate(r.description || '', 70)}</span>
-            </div>
+        <div class="thumb" aria-hidden="true"></div>
+        <div class="grow">
+            <p class="title-3">${escapeHtml(r.name)}</p>
+            <p class="foot">${escapeHtml(r.cuisine_type)} · ${escapeHtml(r.price_tier)} · ${rating}</p>
         </div>
-        <div class="restaurant-tags">${tags}</div>`;
+        <span class="chev" aria-hidden="true">${CHEVRON}</span>`;
 
     card.addEventListener('click', () => showRestaurantDetail(r.id));
     card.addEventListener('keydown', (event) => {
@@ -441,14 +454,13 @@ function renderBrowse() {
     }
 
     const grid = document.createElement('div');
-    grid.className = 'restaurant-grid';
+    grid.className = 'grp';
     state.restaurants.forEach((r) => grid.appendChild(createBrowseCard(r)));
     container.appendChild(grid);
 
     if (state.browseHasMore) {
         const more = document.createElement('button');
-        more.className = 'btn btn-outline btn-block';
-        more.style.marginTop = '20px';
+        more.className = 'btn btn-outline btn-block load-more';
         more.textContent = 'Load more restaurants';
         more.addEventListener('click', () => loadRestaurants());
         container.appendChild(more);
@@ -496,12 +508,14 @@ async function showRestaurantDetail(restaurantId) {
 
         body.innerHTML = `
             <p>${escapeHtml(r.description || 'No description available.')}</p>
-            <div class="modal-detail-row"><span class="modal-detail-label">Cuisine</span><span class="modal-detail-value">${escapeHtml(r.cuisine_type)}</span></div>
-            <div class="modal-detail-row"><span class="modal-detail-label">Price tier</span><span class="modal-detail-value">${escapeHtml(r.price_tier)}</span></div>
-            <div class="modal-detail-row"><span class="modal-detail-label">Dietary tags</span><span class="modal-detail-value">${escapeHtml((r.dietary_tags || []).join(', ') || 'None')}</span></div>
-            <div class="modal-detail-row"><span class="modal-detail-label">Average rating</span><span class="modal-detail-value" id="detail-rating"></span></div>
+            <div class="modal-card">
+                <div class="modal-detail-row"><span class="modal-detail-label">Cuisine</span><span class="modal-detail-value">${escapeHtml(r.cuisine_type)}</span></div>
+                <div class="modal-detail-row"><span class="modal-detail-label">Price tier</span><span class="modal-detail-value">${escapeHtml(r.price_tier)}</span></div>
+                <div class="modal-detail-row"><span class="modal-detail-label">Dietary tags</span><span class="modal-detail-value">${escapeHtml((r.dietary_tags || []).join(', ') || 'None')}</span></div>
+                <div class="modal-detail-row"><span class="modal-detail-label">Average rating</span><span class="modal-detail-value" id="detail-rating"></span></div>
+            </div>
             <div class="modal-actions">
-                <button class="btn btn-outline btn-block" id="start-order-btn">Start an order</button>
+                <button class="btn btn-primary btn-block" id="start-order-btn">Start an order</button>
             </div>
             <div class="rating-section">
                 <h3>Rate this restaurant</h3>
@@ -622,7 +636,7 @@ function updateMap() {
 
 function clearSelectedRestaurant() {
     mapState.selected = null;
-    $('#map-selected').innerHTML = '<p class="muted map-selected-empty">Select a marker to see restaurant details.</p>';
+    $('#map-selected').innerHTML = '<p class="foot">Select a marker to see restaurant details.</p>';
 }
 
 function selectMapRestaurant(r) {
@@ -633,16 +647,14 @@ function selectMapRestaurant(r) {
 
     const host = $('#map-selected');
     host.innerHTML = `
-        <article class="selected-card">
-            <div class="selected-head">
-                <div>
-                    <h3 class="match-name">${escapeHtml(r.name)}</h3>
-                    <p class="selected-meta">${escapeHtml(r.cuisine_type)} · ${escapeHtml(r.price_tier)} · ★ ${r.average_rating ? r.average_rating.toFixed(1) : '—'}</p>
-                </div>
-                ${badge}
+        <div class="selected-head">
+            <div>
+                <p class="title-2">${escapeHtml(r.name)}</p>
+                <p class="foot">${escapeHtml(matchMeta(r))}</p>
             </div>
-            <button class="btn btn-primary btn-block selected-action" id="view-details-btn">View details</button>
-        </article>`;
+            ${badge}
+        </div>
+        <button class="btn btn-primary btn-block" id="view-details-btn">View details</button>`;
 
     $('#view-details-btn').addEventListener('click', () => showRestaurantDetail(r.id));
 }
@@ -676,12 +688,14 @@ const wizard = {
     draft: { cuisines: new Set(), dietary: new Set(), prices: new Set(), radius: '25' },
 };
 
+const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 2.4"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+
 const WIZARD_STEPS = [
-    { title: 'Cuisines', hint: 'Pick the cuisines you enjoy.', key: 'cuisines', options: () => CUISINE_OPTIONS.map((c) => ({ label: c, value: c })) },
-    { title: 'Dietary', hint: 'Tell us what you can eat.', key: 'dietary', options: () => DIETARY_OPTIONS },
-    { title: 'Price', hint: 'Choose your usual budget.', key: 'prices', options: () => PRICE_OPTIONS },
+    { title: 'What do you like to eat?', hint: 'Pick the cuisines you enjoy.', key: 'cuisines', options: () => CUISINE_OPTIONS.map((c) => ({ label: c, value: c })) },
+    { title: 'Any dietary needs?', hint: 'We’ll hide anything that doesn’t fit.', key: 'dietary', options: () => DIETARY_OPTIONS },
+    { title: 'What is your budget?', hint: 'Choose your usual price range.', key: 'prices', options: () => PRICE_OPTIONS },
     {
-        title: 'Location',
+        title: 'How far will you go?',
         hint: 'How far will you travel?',
         note: 'This distance filter only applies while the app is open. It is not saved to your account.',
         key: 'radius',
@@ -701,9 +715,19 @@ function openPreferences() {
     wizard.draft.prices = new Set(state.prefs.preferred_price_tiers || []);
     wizard.draft.radius = String(state.radiusKm);
     $('#wizard').hidden = false;
+    $('#wizard-dock').hidden = false;
     $('#prefs-done').hidden = true;
     renderWizardStep();
     switchTab('preferences');
+}
+
+function backWizardStep() {
+    if (wizard.step === 1) {
+        switchTab('profile');
+        return;
+    }
+    wizard.step -= 1;
+    renderWizardStep();
 }
 
 function renderWizardStep() {
@@ -714,7 +738,7 @@ function renderWizardStep() {
     $('#step-label').textContent = `Step ${wizard.step} of 4`;
     const progress = $('#step-progress');
     progress.setAttribute('aria-valuenow', String(wizard.step));
-    $('#step-progress-fill').style.width = `${(wizard.step / 4) * 100}%`;
+    progress.querySelectorAll('i').forEach((seg, index) => seg.classList.toggle('on', index < wizard.step));
     $('#step-title').textContent = step.title;
     $('#step-hint').textContent = step.hint;
     const note = $('#step-note');
@@ -733,7 +757,7 @@ function renderWizardStep() {
         chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
         chip.innerHTML = step.single && option.hint
             ? `<span>${escapeHtml(option.label)}</span><span class="chip-hint">${escapeHtml(option.hint)}</span>`
-            : escapeHtml(option.label);
+            : (step.single ? '' : CHECK) + escapeHtml(option.label);
 
         chip.addEventListener('click', () => {
             if (step.single) {
@@ -781,19 +805,16 @@ async function nextWizardStep() {
     }
     await savePreferences();
     $('#wizard').hidden = true;
+    $('#wizard-dock').hidden = true;
     $('#prefs-done').hidden = false;
-    window.scrollTo(0, 0);
 }
 
 /* ---------- Profile ---------- */
 function renderProfile() {
     const name = state.currentUser?.name || 'there';
-    $('#profile-greeting').textContent = `Hi, ${name}`;
-    $('#topbar-user').textContent = state.currentUser?.email || '';
+    $('#profile-greeting').textContent = name;
     $('#profile-email').textContent = state.currentUser?.email || '';
-    const initial = name.trim().charAt(0).toUpperCase() || '?';
-    $('#profile-avatar').textContent = initial;
-    $$('[data-avatar]').forEach((el) => { el.textContent = initial; });
+    $('#profile-avatar').textContent = name.trim().charAt(0).toUpperCase() || '?';
 }
 
 /* ---------- Confirm order ---------- */
@@ -819,7 +840,7 @@ function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, au
             <div class="slide-fill" aria-hidden="true"></div>
             <span class="slide-label">${escapeHtml(label)}</span>
             <div class="slide-thumb" aria-hidden="true">
-                <span class="slide-arrow">→</span><span class="slide-check">✓</span>
+                <span class="slide-arrow"><svg width="24" height="24" viewBox="0 0 24 24" style="stroke-width: 2.2"><path d="M9 5l7 7-7 7"></path></svg></span><span class="slide-check">✓</span>
             </div>
         </div>
         <button type="button" class="sr-only">Confirm order</button>`;
@@ -928,7 +949,10 @@ function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, au
 /** @type {OnConfirm} */
 async function mockOnConfirm(order) {
     await new Promise((resolve) => window.setTimeout(resolve, 350));
-    $('#charge-note').hidden = true;
+    $('#order-scrim').hidden = true;
+    $('#order-sheet').hidden = true;
+    $('#order-dock').hidden = true;
+    $('#order-done-text').textContent = `${order.name} has your order. This is a demo order — no payment was taken.`;
     $('#order-confirmed').hidden = false;
     toast(`Order placed at ${order.name}. Demo only — no payment was taken.`);
 }
@@ -940,21 +964,27 @@ function openOrder(restaurant) {
     orderPlaced = false;
 
     $('#order-summary').innerHTML = `
-        <p class="summary-title">${escapeHtml(restaurant.name)}</p>
-        <p class="summary-note">${escapeHtml(restaurant.cuisine_type)} · ${escapeHtml(restaurant.price_tier)}</p>
-        <div class="summary-row"><span>1 × Meal for one</span><span>${PLACEHOLDER_TOTAL}</span></div>
-        <div class="summary-row summary-row--total"><span>Total</span><span>${PLACEHOLDER_TOTAL}</span></div>
-        <p class="summary-note">Sample amount. Prices are not in the API yet.</p>`;
+        <div class="rw">
+            <div class="grow">
+                <p class="title-3">${escapeHtml(restaurant.name)}</p>
+                <p class="foot">${escapeHtml(restaurant.cuisine_type)} · ${escapeHtml(restaurant.price_tier)}</p>
+            </div>
+        </div>
+        <div class="rw" style="min-height: 48px"><span class="grow foot">1 × Meal for one</span><span class="foot">${PLACEHOLDER_TOTAL}</span></div>
+        <div class="rw" style="min-height: 48px"><span class="grow title-3">Total</span><span class="title-3">${PLACEHOLDER_TOTAL}</span></div>`;
 
+    $('#order-scrim').hidden = false;
+    $('#order-sheet').hidden = false;
+    $('#order-dock').hidden = false;
     $('#charge-note').hidden = false;
-    $('#charge-note').textContent = `You'll be charged ${PLACEHOLDER_TOTAL}`;
+    $('#charge-note').textContent = `You'll be charged ${PLACEHOLDER_TOTAL}. Sample amount.`;
     $('#order-confirmed').hidden = true;
 
     const host = $('#slide-slot');
     if (slide) slide.destroy();
     host.innerHTML = '';
     slide = createSlideToConfirm({
-        label: 'Slide to confirm',
+        label: 'Slide to pay',
         order: {
             restaurantId: restaurant.id,
             name: restaurant.name,
@@ -974,14 +1004,14 @@ function openOrder(restaurant) {
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', () => {
     if (!sessionToken()) {
-        window.location.replace('/login');
+        window.location.replace('/welcome');
         return;
     }
 
     initTheme();
     $('#location-label').textContent = LOCATION_LABEL;
 
-    $$('.nav-item, .tab-item').forEach((item) => {
+    $$('.tab').forEach((item) => {
         item.addEventListener('click', () => switchTab(item.dataset.tab));
     });
 
@@ -1009,6 +1039,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('#open-prefs-btn').addEventListener('click', openPreferences);
     $('#open-about-btn').addEventListener('click', () => switchTab('about'));
+    $('#prefs-back').addEventListener('click', backWizardStep);
+    $('#about-back').addEventListener('click', () => switchTab('profile'));
     $('#logout-btn').addEventListener('click', async () => {
         try {
             await fetch('/auth/logout', {

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#cdb4db" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f7" />
     <title>FlavorMatch</title>
     <script>
         try {
@@ -13,319 +13,323 @@
             document.documentElement.dataset.theme = 'light';
         }
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
           crossorigin="" />
     <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
-    <div class="app-container">
+    <div class="phone">
+        <div class="app">
 
-        <aside class="sidebar">
-            <div class="sidebar-brand">
-                <span class="brand-mark" aria-hidden="true">🍽️</span>
-                <span class="brand-name">FlavorMatch</span>
-            </div>
-            <nav class="sidebar-nav" aria-label="Main">
-                <button class="nav-item active" data-tab="matches">
-                    <span class="nav-icon" aria-hidden="true">🏆</span><span>Matches</span>
-                </button>
-                <button class="nav-item" data-tab="browse">
-                    <span class="nav-icon" aria-hidden="true">🏪</span><span>Browse</span>
-                </button>
-                <button class="nav-item" data-tab="map">
-                    <span class="nav-icon" aria-hidden="true">🗺️</span><span>Map</span>
-                </button>
-                <button class="nav-item nav-item--avatar" data-tab="profile" aria-label="Profile" title="Profile">
-                    <span class="nav-avatar" data-avatar aria-hidden="true">A</span>
-                </button>
-                <button class="nav-item" data-tab="about">
-                    <span class="nav-icon" aria-hidden="true">ℹ️</span><span>About</span>
-                </button>
-            </nav>
-            <div class="sidebar-footer">FastAPI · scikit-learn · Surprise</div>
-        </aside>
-
-        <main class="main-content">
-
-            <header class="topbar">
-                <p class="signed-in-as" id="topbar-user"></p>
-                <div class="location-badge" id="user-location">📍 Loading…</div>
-            </header>
-
-            <div class="content-area">
-
+            <main>
+                <!-- For You -->
                 <section class="section active" id="matches-section">
-                    <header class="screen-header">
-                        <div>
-                            <h1 class="screen-title">FlavorMatch</h1>
-                            <p class="location-line"><span aria-hidden="true">📍</span> <span id="location-label">Nairobi</span></p>
+                    <div class="scroll">
+                        <div class="row">
+                            <h1 class="screen-title">For You</h1>
+                            <span class="badge location-badge mat">
+                                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+                                <span id="location-label">Nairobi</span>
+                            </span>
                         </div>
-                    </header>
 
-                    <label class="search-field">
-                        <span class="sr-only">Search restaurants</span>
-                        <input type="search" id="match-search" placeholder="Search restaurants or cuisines" autocomplete="off" />
-                    </label>
+                        <label class="search">
+                            <span class="sr-only">Search restaurants</span>
+                            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4-4"></path></svg>
+                            <input type="search" id="match-search" placeholder="Search" autocomplete="off" />
+                        </label>
 
-                    <div class="section-heading-row">
-                        <h2 class="section-title">Recommended for you</h2>
-                        <span class="muted" id="matches-count"></span>
+                        <div class="stack" id="recs-content" aria-live="polite">
+                            <div class="loading"><div class="spinner"></div><span>Loading matches…</span></div>
+                        </div>
                     </div>
 
-                    <div id="recs-content" aria-live="polite">
-                        <div class="loading"><div class="spinner"></div><span>Loading matches…</span></div>
-                    </div>
-
-                    <div class="screen-action">
+                    <div class="dock">
                         <button class="btn btn-primary btn-block" id="find-match-btn" disabled>Find my next match</button>
                     </div>
                 </section>
 
+                <!-- Restaurants -->
                 <section class="section" id="browse-section">
-                    <header class="screen-header">
-                        <h1 class="screen-title">Browse</h1>
-                        <p class="section-sub">Every restaurant in the catalog.</p>
-                    </header>
-                    <div id="browse-content">
-                        <div class="loading"><div class="spinner"></div><span>Loading restaurants…</span></div>
+                    <div class="scroll">
+                        <div class="screen-head">
+                            <h1 class="screen-title">Restaurants</h1>
+                            <p class="section-sub">Every restaurant in the catalog.</p>
+                        </div>
+                        <div id="browse-content">
+                            <div class="loading"><div class="spinner"></div><span>Loading restaurants…</span></div>
+                        </div>
                     </div>
                 </section>
 
+                <!-- Nearby -->
                 <section class="section" id="map-section">
-                    <header class="screen-header">
-                        <h1 class="screen-title">Map</h1>
-                    </header>
+                    <div class="map-container" id="map-container"></div>
 
-                    <div class="segmented" role="group" aria-label="Map scope">
+                    <div class="seg mat map-seg" role="group" aria-label="Map scope">
                         <button class="segmented-btn active" data-map-mode="recs" aria-pressed="true">Top matches</button>
                         <button class="segmented-btn" data-map-mode="browse" aria-pressed="false">All restaurants</button>
                     </div>
 
-                    <div class="map-legend">
-                        <span class="legend-item"><span class="legend-swatch legend-swatch--strong" aria-hidden="true"></span>Strong</span>
-                        <span class="legend-item"><span class="legend-swatch legend-swatch--fair" aria-hidden="true"></span>Fair</span>
-                        <span class="legend-item"><span class="legend-swatch legend-swatch--weak" aria-hidden="true"></span>Weak</span>
-                        <span class="legend-item"><span class="legend-swatch legend-swatch--user" aria-hidden="true"></span>You</span>
-                    </div>
-
-                    <div class="map-container" id="map-container"></div>
-
-                    <div class="map-selected" id="map-selected" aria-live="polite">
-                        <p class="muted map-selected-empty">Select a marker to see restaurant details.</p>
+                    <div class="map-sheet mat" id="map-sheet">
+                        <div class="grab" aria-hidden="true"></div>
+                        <div class="map-legend">
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--strong" aria-hidden="true"></span>Strong</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--fair" aria-hidden="true"></span>Fair</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--weak" aria-hidden="true"></span>Weak</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--user" aria-hidden="true"></span>You</span>
+                        </div>
+                        <div id="map-selected" aria-live="polite">
+                            <p class="foot">Select a marker to see restaurant details.</p>
+                        </div>
                     </div>
                 </section>
 
+                <!-- You -->
                 <section class="section" id="profile-section">
-                    <header class="screen-header">
-                        <h1 class="screen-title">Profile</h1>
-                    </header>
+                    <div class="scroll">
+                        <h1 class="screen-title">You</h1>
 
-                    <div class="card signed-in-card">
-                        <div class="avatar" id="profile-avatar" aria-hidden="true">F</div>
-                        <div>
-                            <p class="signed-in-name" id="profile-greeting">Hi, there</p>
-                            <p class="muted" id="profile-email"></p>
-                        </div>
-                    </div>
-
-                    <div class="card settings-list">
-                        <div class="setting-row">
-                            <div class="setting-text">
-                                <span class="setting-label">Dark mode</span>
-                                <span class="setting-hint">Use the dark theme</span>
+                        <div class="grp">
+                            <div class="rw">
+                                <div class="avatar" id="profile-avatar" aria-hidden="true">A</div>
+                                <div class="grow">
+                                    <p class="title-3 person-row" id="profile-greeting">Hi, there</p>
+                                    <p class="foot" id="profile-email"></p>
+                                </div>
                             </div>
-                            <button class="switch" id="dark-mode-switch" role="switch" aria-checked="false" aria-label="Dark mode">
-                                <span class="switch-thumb" aria-hidden="true"></span>
+                        </div>
+
+                        <div class="grp">
+                            <div class="rw">
+                                <span class="grow title-3">Dark mode</span>
+                                <button class="switch" id="dark-mode-switch" role="switch" aria-checked="false" aria-label="Dark mode">
+                                    <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                                </button>
+                            </div>
+                            <button class="rw rw--tap" id="open-prefs-btn">
+                                <span class="grow">
+                                    <span class="title-3">Taste preferences</span>
+                                    <p class="foot">Cuisine, diet, price</p>
+                                </span>
+                                <span class="chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></span>
+                            </button>
+                            <button class="rw rw--tap" id="open-about-btn">
+                                <span class="grow title-3">About FlavorMatch</span>
+                                <span class="chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></span>
+                            </button>
+                            <button class="rw rw--tap" id="logout-btn">
+                                <span class="grow title-3 row-danger">Log out</span>
+                                <span class="chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></span>
                             </button>
                         </div>
-                        <button class="setting-row setting-row--action" id="open-prefs-btn">
-                            <span class="setting-label">My preferences</span>
-                            <span class="chev" aria-hidden="true">›</span>
-                        </button>
-                        <button class="setting-row setting-row--action" id="open-about-btn">
-                            <span class="setting-label">About FlavorMatch</span>
-                            <span class="chev" aria-hidden="true">›</span>
-                        </button>
-                        <button class="setting-row setting-row--action" id="logout-btn">
-                            <span class="setting-label">Log out</span>
-                            <span class="chev" aria-hidden="true">›</span>
-                        </button>
                     </div>
 
-                    <div class="screen-action">
+                    <div class="dock">
                         <button class="btn btn-primary btn-block" id="add-person-btn">Add a person</button>
                     </div>
                 </section>
 
+                <!-- Preferences wizard -->
                 <section class="section" id="prefs-section">
-                    <div id="wizard">
-                        <div class="wizard-head">
-                            <p class="step-label" id="step-label">Step 1 of 4</p>
-                            <div class="progress" id="step-progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Setup progress">
-                                <div class="progress-fill" id="step-progress-fill"></div>
-                            </div>
+                    <div class="scroll" id="wizard" style="gap: 16px">
+                        <div class="row">
+                            <button class="link-btn" id="prefs-back" style="margin-left: -8px">
+                                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 2.2"><path d="M15 5l-7 7 7 7"></path></svg>
+                                Back
+                            </button>
+                            <span class="foot" id="step-label">Step 1 of 4</span>
                         </div>
-                        <h1 class="screen-title" id="step-title">Cuisines</h1>
-                        <p class="section-sub" id="step-hint">Pick the cuisines you enjoy.</p>
+                        <div class="progress" id="step-progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Setup progress">
+                            <i class="on"></i><i></i><i></i><i></i>
+                        </div>
+                        <div class="screen-head">
+                            <h1 class="screen-title" id="step-title">Cuisines</h1>
+                            <p class="section-sub" id="step-hint">Pick the cuisines you enjoy.</p>
+                        </div>
                         <p class="step-note" id="step-note" hidden></p>
                         <div class="chip-group" id="step-content"></div>
-                        <div class="screen-action wizard-actions">
-                            <button class="link-btn" id="skip-step-btn">Skip this step</button>
-                            <button class="btn btn-primary btn-block" id="continue-btn">Continue</button>
-                        </div>
+                        <button class="link-btn" id="skip-step-btn" style="align-self: flex-start">Skip for now</button>
+                    </div>
+
+                    <div class="dock" id="wizard-dock">
+                        <p class="foot" style="text-align: center; margin-bottom: 12px">Used only to filter results. Change it anytime in You.</p>
+                        <button class="btn btn-primary btn-block" id="continue-btn">Continue</button>
                     </div>
 
                     <div class="done-panel" id="prefs-done" hidden>
                         <div class="check-icon" aria-hidden="true">✓</div>
                         <h1 class="screen-title">You're in</h1>
                         <p class="section-sub">Your preferences are saved. Your matches are ready.</p>
-                        <div class="screen-action">
+                        <div class="stack" style="width: 100%; margin-top: 24px">
                             <button class="btn btn-primary btn-block" id="see-matches-btn">See my matches</button>
                         </div>
                     </div>
                 </section>
 
+                <!-- About -->
                 <section class="section" id="about-section">
-                    <header class="screen-header">
-                        <h1 class="screen-title">About FlavorMatch</h1>
-                        <p class="section-sub">A hybrid restaurant recommender built with Python.</p>
-                    </header>
-                    <div class="card about-card">
-                        <h2>How it works</h2>
-                        <p>FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked) with <strong>content-based filtering</strong> (matching restaurant features to your preferences) into a single hybrid score. Restaurants are filtered by distance and ranked by their combined relevance.</p>
-                        <h2>Tech stack</h2>
-                        <div class="tech-stack">
-                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">⚡</span><h3>FastAPI</h3><p>REST API layer</p></div>
-                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">🧠</span><h3>scikit-learn</h3><p>TF-IDF + cosine similarity</p></div>
-                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">📊</span><h3>Surprise</h3><p>SVD collaborative filtering</p></div>
-                            <div class="tech-card"><span class="tech-icon" aria-hidden="true">🐘</span><h3>PostgreSQL</h3><p>Persistent storage</p></div>
+                    <div class="scroll">
+                        <div class="row" style="justify-content: flex-start; gap: 12px">
+                            <button class="link-btn" id="about-back" style="margin-left: -8px">
+                                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 2.2"><path d="M15 5l-7 7 7 7"></path></svg>
+                                Back
+                            </button>
                         </div>
-                        <h2>Scoring formula</h2>
-                        <pre class="formula">score = α × (collab_pred / 5.0) + β × content_sim
+                        <div class="screen-head">
+                            <h1 class="screen-title">About FlavorMatch</h1>
+                            <p class="section-sub">A hybrid restaurant recommender built with Python.</p>
+                        </div>
+                        <div class="about-card grp">
+                            <h2>How it works</h2>
+                            <p>FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked) with <strong>content-based filtering</strong> (matching restaurant features to your preferences) into a single hybrid score. Restaurants are filtered by distance and ranked by their combined relevance.</p>
+                            <h2>Tech stack</h2>
+                            <div class="tech-stack">
+                                <div class="tech-card"><span class="tech-icon" aria-hidden="true">⚡</span><h3>FastAPI</h3><p>REST API layer</p></div>
+                                <div class="tech-card"><span class="tech-icon" aria-hidden="true">🧠</span><h3>scikit-learn</h3><p>TF-IDF + cosine similarity</p></div>
+                                <div class="tech-card"><span class="tech-icon" aria-hidden="true">📊</span><h3>Surprise</h3><p>SVD collaborative filtering</p></div>
+                                <div class="tech-card"><span class="tech-icon" aria-hidden="true">🐘</span><h3>PostgreSQL</h3><p>Persistent storage</p></div>
+                            </div>
+                            <h2>Scoring formula</h2>
+                            <pre class="formula">score = α × (collab_pred / 5.0) + β × content_sim
 α = 0.6, β = 0.4
 Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
+                        </div>
                     </div>
                 </section>
 
-                <section class="section order-screen" id="order-section">
-                    <button class="link-btn back-link" id="order-back">← Back</button>
-                    <h1 class="screen-title">Confirm order</h1>
+                <!-- Confirm order -->
+                <section class="section" id="order-section">
+                    <div class="scrim" id="order-scrim"></div>
 
-                    <div class="card order-summary" id="order-summary"></div>
-
-                    <div class="card payment-row">
-                        <div class="setting-text">
-                            <span class="setting-label">Payment</span>
-                            <span class="setting-hint">Sample card ···· 4242 (placeholder)</span>
+                    <div class="order-sheet" id="order-sheet">
+                        <div class="grab" aria-hidden="true"></div>
+                        <div class="row">
+                            <h1 class="title-2">Confirm order</h1>
+                            <button class="order-close" id="order-back" aria-label="Close">&times;</button>
                         </div>
-                        <span class="badge badge--muted">Demo</span>
+                        <div class="grp" id="order-summary"></div>
+                        <div class="grp">
+                            <div class="rw">
+                                <div class="grow">
+                                    <p class="foot">Pay with</p>
+                                    <p class="title-3">Sample card ···· 4242</p>
+                                </div>
+                                <span class="badge badge--muted">Demo</span>
+                            </div>
+                        </div>
                     </div>
 
-                    <p class="charge-note" id="charge-note"></p>
+                    <div class="order-dock" id="order-dock">
+                        <p class="foot charge-note" id="charge-note"></p>
+                        <div id="slide-slot"></div>
+                    </div>
 
-                    <div class="slide-slot" id="slide-slot"></div>
-
-                    <div class="order-confirmed" id="order-confirmed" hidden>
-                        <p class="section-sub">This is a demo order. No payment was taken.</p>
-                        <button class="link-btn" id="back-to-matches">Back to matches</button>
+                    <div class="order-done" id="order-confirmed" hidden>
+                        <div class="done-check" aria-hidden="true">
+                            <span><svg width="52" height="52" viewBox="0 0 24 24" style="stroke-width: 2.4"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+                        </div>
+                        <h1>Order confirmed</h1>
+                        <p class="foot" id="order-done-text"></p>
+                        <button class="btn btn-primary" id="back-to-matches">Done</button>
                     </div>
                 </section>
+            </main>
 
+            <nav class="tabs mat" aria-label="Main">
+                <button class="tab on" data-tab="matches" aria-current="page">
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path></svg>
+                    <span>For You</span>
+                </button>
+                <button class="tab" data-tab="browse">
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"></path><circle cx="4.5" cy="6" r=".6"></circle><circle cx="4.5" cy="12" r=".6"></circle><circle cx="4.5" cy="18" r=".6"></circle></svg>
+                    <span>Restaurants</span>
+                </button>
+                <button class="tab" data-tab="map">
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+                    <span>Nearby</span>
+                </button>
+                <button class="tab" data-tab="profile">
+                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c1.5-4 5-5 8-5s6.5 1 8 5"></path></svg>
+                    <span>You</span>
+                </button>
+            </nav>
+
+            <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+            <div class="modal-overlay" id="session-overlay" role="dialog" aria-labelledby="session-overlay-title">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div>
+                            <h2 id="session-overlay-title">Your session has ended</h2>
+                            <span class="modal-sub">Log in again to keep going</span>
+                        </div>
+                    </div>
+                    <div class="modal-body">
+                        <p>A login ends 7 days after you sign in. This page can no longer load your data.</p>
+                        <div class="modal-actions">
+                            <a class="btn btn-primary btn-block" href="/login">Log in</a>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </main>
 
-        <nav class="tabbar" aria-label="Main sections">
-            <button class="tab-item active" data-tab="matches" aria-current="page">
-                <span class="tab-icon" aria-hidden="true">🏆</span><span>Matches</span>
-            </button>
-            <button class="tab-item" data-tab="browse">
-                <span class="tab-icon" aria-hidden="true">🏪</span><span>Browse</span>
-            </button>
-            <button class="tab-item" data-tab="map">
-                <span class="tab-icon" aria-hidden="true">🗺️</span><span>Map</span>
-            </button>
-            <button class="tab-item tab-item--avatar" data-tab="profile" aria-label="Profile">
-                <span class="nav-avatar" data-avatar aria-hidden="true">A</span>
-            </button>
-        </nav>
-
-        <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-        <div class="modal-overlay" id="session-overlay" role="dialog" aria-labelledby="session-overlay-title">
-            <div class="modal">
-                <div class="modal-header">
-                    <div>
-                        <h2 id="session-overlay-title">Your session has ended</h2>
-                        <span class="modal-sub">Log in again to keep going</span>
-                    </div>
-                </div>
-                <div class="modal-body">
-                    <p>A login ends 7 days after you sign in. This page can no longer load your data.</p>
-                    <div class="modal-actions">
-                        <a class="btn btn-primary btn-block" href="/login">Log in</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="modal-overlay" id="register-overlay">
-            <div class="modal">
-                <div class="modal-header">
-                    <div>
-                        <h2>Add a person</h2>
-                        <span class="modal-sub">Create an account to get recommendations</span>
-                    </div>
-                    <button class="modal-close" id="register-close" aria-label="Close">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <form id="register-form" onsubmit="return false;">
-                        <div class="form-group">
-                            <label for="reg-name">Name *</label>
-                            <input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" required />
+            <div class="modal-overlay" id="register-overlay">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div>
+                            <h2>Add a person</h2>
+                            <span class="modal-sub">Create an account to get recommendations</span>
                         </div>
-                        <div class="form-group">
-                            <label for="reg-email">Email *</label>
-                            <input type="email" id="reg-email" class="form-input" placeholder="e.g. jane@example.com" required />
-                        </div>
-                        <div class="form-group">
-                            <label for="reg-password">Password *</label>
-                            <input type="password" id="reg-password" class="form-input"
-                                   placeholder="At least 8 characters" minlength="8"
-                                   autocomplete="new-password" required />
-                        </div>
-                        <div class="form-row">
+                        <button class="modal-close" id="register-close" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="register-form" onsubmit="return false;">
                             <div class="form-group">
-                                <label for="reg-lat">Latitude</label>
-                                <input type="number" id="reg-lat" class="form-input" step="any" placeholder="-1.2833" />
+                                <label for="reg-name">Name *</label>
+                                <input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" required />
                             </div>
                             <div class="form-group">
-                                <label for="reg-lon">Longitude</label>
-                                <input type="number" id="reg-lon" class="form-input" step="any" placeholder="36.8167" />
+                                <label for="reg-email">Email *</label>
+                                <input type="email" id="reg-email" class="form-input" placeholder="e.g. jane@example.com" required />
                             </div>
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create person</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <div class="modal-overlay" id="modal-overlay">
-            <div class="modal">
-                <div class="modal-header">
-                    <div>
-                        <h2 id="modal-title">Restaurant</h2>
-                        <span class="modal-sub">Tap outside to close</span>
+                            <div class="form-group">
+                                <label for="reg-password">Password *</label>
+                                <input type="password" id="reg-password" class="form-input"
+                                       placeholder="At least 8 characters" minlength="8"
+                                       autocomplete="new-password" required />
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="reg-lat">Latitude</label>
+                                    <input type="number" id="reg-lat" class="form-input" step="any" placeholder="-1.2833" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="reg-lon">Longitude</label>
+                                    <input type="number" id="reg-lon" class="form-input" step="any" placeholder="36.8167" />
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create person</button>
+                        </form>
                     </div>
-                    <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
                 </div>
-                <div class="modal-body" id="modal-body"></div>
             </div>
-        </div>
 
+            <div class="modal-overlay" id="modal-overlay">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div>
+                            <h2 id="modal-title">Restaurant</h2>
+                            <span class="modal-sub">Tap outside to close</span>
+                        </div>
+                        <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+                    </div>
+                    <div class="modal-body" id="modal-body"></div>
+                </div>
+            </div>
+
+        </div>
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
