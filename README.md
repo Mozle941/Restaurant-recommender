@@ -112,7 +112,7 @@ A script can guess passwords. To slow it down, the API counts tries for each cli
 
 Change the numbers with `LOGIN_MAX_FAILURES`, `LOGIN_EMAIL_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`, `SIGNUP_MAX_ATTEMPTS` and `SIGNUP_WINDOW_MINUTES`.
 
-The counts live in the memory of one server process. A restart clears them, and each worker process keeps its own counts. The limit for each email can lock a person out for 15 minutes if someone else tries their address. The email limit is higher than the IP limit because of this.
+The counts live in the memory of one server process, which keeps at most 10,000 entries and drops the oldest key, so memory stays bounded. A restart clears them, and each worker process keeps its own counts. The limit for each email can lock a person out for 15 minutes if someone else tries their address. The email limit is higher than the IP limit because of this.
 
 You can only read or change your own account. A request for another `user_id` gets `403`.
 
