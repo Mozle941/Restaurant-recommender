@@ -135,27 +135,31 @@ async function submitLogin(event) {
     button.textContent = 'Log in';
 }
 
+async function createAccount({ name, email, password, latitude = null, longitude = null }) {
+    if (!name || !email || !password) {
+        throw new Error('Name, email and password are required.');
+    }
+    if (password.length < 8) {
+        throw new Error('Use at least 8 characters for the password.');
+    }
+    const user = await postJson('/users', { name, email, password, latitude, longitude });
+    return postJson('/auth/login', { email: user.email, password });
+}
+
 async function submitSignup(event) {
     event.preventDefault();
     showAuthError('');
-    const name = $('#signup-name').value.trim();
-    const email = $('#signup-email').value.trim();
-    const password = $('#signup-password').value;
-    if (!name || !email || !password) {
-        showAuthError('Name, email and password are required.');
-        return;
-    }
-    if (password.length < 8) {
-        showAuthError('Use at least 8 characters for the password.');
-        return;
-    }
     const button = $('#signup-submit');
     button.disabled = true;
     button.textContent = 'Creating…';
     try {
-        const user = await postJson('/users', { name, email, password });
-        enterApp(await postJson('/auth/login', { email: user.email, password }));
-        toast(`Welcome, ${user.name}`);
+        const session = await createAccount({
+            name: $('#signup-name').value.trim(),
+            email: $('#signup-email').value.trim(),
+            password: $('#signup-password').value,
+        });
+        enterApp(session);
+        toast(`Welcome, ${session.user.name}`);
     } catch (e) {
         showAuthError(e.message);
     }
@@ -1153,43 +1157,18 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#register-form').addEventListener('submit', async (event) => {
         event.preventDefault();
         const button = $('#register-submit');
-        const name = $('#reg-name').value.trim();
-        const email = $('#reg-email').value.trim();
-        const password = $('#reg-password').value;
         const lat = parseFloat($('#reg-lat').value);
         const lon = parseFloat($('#reg-lon').value);
-
-        if (!name || !email || !password) {
-            toast('Name, email and password are required', 'error');
-            return;
-        }
-
-        if (password.length < 8) {
-            toast('Use at least 8 characters for the password', 'error');
-            return;
-        }
-
         button.disabled = true;
         button.textContent = 'Creating…';
         try {
-            const user = await api('/users', {
-                method: 'POST',
-                body: JSON.stringify({
-                    name,
-                    email,
-                    password,
-                    latitude: Number.isFinite(lat) ? lat : null,
-                    longitude: Number.isFinite(lon) ? lon : null,
-                }),
+            const session = await createAccount({
+                name: $('#reg-name').value.trim(),
+                email: $('#reg-email').value.trim(),
+                password: $('#reg-password').value,
+                latitude: Number.isFinite(lat) ? lat : null,
+                longitude: Number.isFinite(lon) ? lon : null,
             });
-            const login = await fetch('/auth/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: user.email, password }),
-            });
-            if (!login.ok) throw new Error('Account made, but the login failed. Log in again.');
-            const session = await login.json();
-
             localStorage.setItem(TOKEN_KEY, session.token);
             $('#register-form').reset();
             $('#register-overlay').classList.remove('active');
