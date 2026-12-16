@@ -25,7 +25,11 @@ def verify_password(password: str, stored: str) -> bool:
     algorithm, iterations, salt, digest = parts
     if algorithm != ALGORITHM:
         return False
-    candidate = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), salt.encode(), int(iterations)
-    ).hex()
-    return hmac.compare_digest(candidate, digest)
+    try:
+        steps = int(iterations)
+        candidate = hashlib.pbkdf2_hmac(
+            "sha256", password.encode(), salt.encode(), steps
+        ).hex()
+        return hmac.compare_digest(candidate, digest)
+    except (ValueError, TypeError):
+        return False

@@ -88,6 +88,30 @@ function showAuth(mode = 'login', message = '') {
     setAuthMode(mode);
 }
 
+function resetPasswordToggles() {
+    $$('.password-input').forEach((wrap) => {
+        wrap.querySelector('input').type = 'password';
+        const toggle = wrap.querySelector('.password-toggle');
+        toggle.textContent = 'Show';
+        toggle.setAttribute('aria-label', 'Show password');
+        toggle.setAttribute('aria-pressed', 'false');
+    });
+}
+
+function initPasswordToggles() {
+    $$('.password-input').forEach((wrap) => {
+        const input = wrap.querySelector('input');
+        const toggle = wrap.querySelector('.password-toggle');
+        toggle.addEventListener('click', () => {
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            toggle.textContent = show ? 'Hide' : 'Show';
+            toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            toggle.setAttribute('aria-pressed', String(show));
+        });
+    });
+}
+
 function endSession(reason = '') {
     localStorage.removeItem(TOKEN_KEY);
     stopLocating();
@@ -105,6 +129,7 @@ function enterApp(session) {
     localStorage.setItem(TOKEN_KEY, session.token);
     showScreen('app');
     showAuthError('');
+    resetPasswordToggles();
     $('#login-form').reset();
     $('#signup-form').reset();
     switchTab('matches');
@@ -1232,6 +1257,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 longitude: Number.isFinite(lon) ? lon : null,
             });
             localStorage.setItem(TOKEN_KEY, session.token);
+            resetPasswordToggles();
             $('#register-form').reset();
             $('#register-overlay').classList.remove('active');
             setCurrentUser(session.user);
@@ -1266,6 +1292,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('#login-form').addEventListener('submit', submitLogin);
     $('#signup-form').addEventListener('submit', submitSignup);
+    initPasswordToggles();
 
     if (sessionToken()) loadSession();
     else showLanding();

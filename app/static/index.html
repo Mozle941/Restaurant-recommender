@@ -100,8 +100,11 @@
                             </div>
                             <div class="form-group">
                                 <label for="login-password">Password</label>
-                                <input id="login-password" class="form-input" name="password" type="password"
-                                       autocomplete="current-password" placeholder="Your password" required />
+                                <div class="password-input">
+                                    <input id="login-password" class="form-input" name="password" type="password"
+                                           autocomplete="current-password" placeholder="Your password" required />
+                                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
+                                </div>
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="login-submit">Log in</button>
                         </form>
@@ -119,8 +122,11 @@
                             </div>
                             <div class="form-group">
                                 <label for="signup-password">Password</label>
-                                <input id="signup-password" class="form-input" name="password" type="password" autocomplete="new-password"
-                                       placeholder="At least 8 characters" minlength="8" required />
+                                <div class="password-input">
+                                    <input id="signup-password" class="form-input" name="password" type="password" autocomplete="new-password"
+                                           placeholder="At least 8 characters" minlength="8" required />
+                                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
+                                </div>
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="signup-submit">Create account</button>
                         </form>
@@ -390,9 +396,12 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
                             </div>
                             <div class="form-group">
                                 <label for="reg-password">Password *</label>
-                                <input type="password" id="reg-password" class="form-input"
-                                       placeholder="At least 8 characters" minlength="8"
-                                       autocomplete="new-password" required />
+                                <div class="password-input">
+                                    <input type="password" id="reg-password" class="form-input"
+                                           placeholder="At least 8 characters" minlength="8"
+                                           autocomplete="new-password" required />
+                                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
+                                </div>
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
