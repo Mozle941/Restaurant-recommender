@@ -42,21 +42,125 @@ function sessionToken() {
     return localStorage.getItem(TOKEN_KEY) || '';
 }
 
-const SESSION_ENDED_KEY = 'flavormatch.sessionEnded';
+/* ---------- Landing and auth ---------- */
+const AUTH_COPY = {
+    login: { title: 'Welcome back', sub: 'Log in to see your matches.' },
+    signup: { title: 'Create an account', sub: 'Tell us who you are and start finding meals.' },
+};
 
-function showSessionEnded() {
-    const overlay = $('#session-overlay');
-    if (overlay) overlay.classList.add('active');
+function showAuthError(message) {
+    const box = $('#auth-error');
+    box.textContent = message;
+    box.classList.toggle('show', Boolean(message));
+}
+
+function setAuthMode(mode) {
+    const isLogin = mode === 'login';
+    $$('.auth-seg .segmented-btn').forEach((button) => {
+        const on = button.dataset.authMode === mode;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-pressed', String(on));
+    });
+    $('#login-form').hidden = !isLogin;
+    $('#signup-form').hidden = isLogin;
+    $('#auth-title').textContent = AUTH_COPY[mode].title;
+    $('#auth-sub').textContent = AUTH_COPY[mode].sub;
+    $('#auth-hint').hidden = !isLogin;
+}
+
+function showLanding() {
+    document.body.classList.add('gate');
+    $('#landing-screen').hidden = false;
+    $('#auth-screen').hidden = true;
+}
+
+function showAuth(mode = 'login', message = '') {
+    document.body.classList.add('gate');
+    $('#landing-screen').hidden = true;
+    $('#auth-screen').hidden = false;
+    showAuthError(message);
+    setAuthMode(mode);
 }
 
 function endSession(reason = '') {
     localStorage.removeItem(TOKEN_KEY);
-    try {
-        if (reason) sessionStorage.setItem(SESSION_ENDED_KEY, reason);
-    } catch (e) {
-        /* the message is a nicety; the redirect still works */
+    $$('.modal-overlay.active').forEach((el) => el.classList.remove('active'));
+    if (reason) showAuth('login', reason);
+    else showLanding();
+}
+
+function enterApp(session) {
+    localStorage.setItem(TOKEN_KEY, session.token);
+    document.body.classList.remove('gate');
+    $('#landing-screen').hidden = true;
+    $('#auth-screen').hidden = true;
+    showAuthError('');
+    $('#login-form').reset();
+    $('#signup-form').reset();
+    switchTab('matches');
+    setCurrentUser(session.user);
+}
+
+async function postJson(url, payload) {
+    const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${resp.status}`);
     }
-    window.location.replace('/login');
+    return resp.json();
+}
+
+async function submitLogin(event) {
+    event.preventDefault();
+    showAuthError('');
+    const email = $('#login-email').value.trim();
+    const password = $('#login-password').value;
+    if (!email || !password) {
+        showAuthError('Enter your email and password.');
+        return;
+    }
+    const button = $('#login-submit');
+    button.disabled = true;
+    button.textContent = 'Logging in…';
+    try {
+        enterApp(await postJson('/auth/login', { email, password }));
+    } catch (e) {
+        showAuthError(e.message);
+    }
+    button.disabled = false;
+    button.textContent = 'Log in';
+}
+
+async function submitSignup(event) {
+    event.preventDefault();
+    showAuthError('');
+    const name = $('#signup-name').value.trim();
+    const email = $('#signup-email').value.trim();
+    const password = $('#signup-password').value;
+    if (!name || !email || !password) {
+        showAuthError('Name, email and password are required.');
+        return;
+    }
+    if (password.length < 8) {
+        showAuthError('Use at least 8 characters for the password.');
+        return;
+    }
+    const button = $('#signup-submit');
+    button.disabled = true;
+    button.textContent = 'Creating…';
+    try {
+        const user = await postJson('/users', { name, email, password });
+        enterApp(await postJson('/auth/login', { email: user.email, password }));
+        toast(`Welcome, ${user.name}`);
+    } catch (e) {
+        showAuthError(e.message);
+    }
+    button.disabled = false;
+    button.textContent = 'Create account';
 }
 
 async function api(url, options = {}) {
@@ -203,13 +307,7 @@ async function loadSession() {
     try {
         setCurrentUser(await api('/auth/me'));
     } catch (e) {
-        if (e.sessionEnded) {
-            // The redirect to /login should happen. If it does not, the page stays
-            // empty, so show a dialog with a working "Log in" link.
-            showSessionEnded();
-            return;
-        }
-        toast(`Could not load your account: ${e.message}`, 'error');
+        if (!e.sessionEnded) toast(`Could not load your account: ${e.message}`, 'error');
     }
 }
 
@@ -998,11 +1096,6 @@ function openOrder(restaurant) {
 
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', () => {
-    if (!sessionToken()) {
-        window.location.replace('/welcome');
-        return;
-    }
-
     initTheme();
     $('#location-label').textContent = LOCATION_LABEL;
 
@@ -1122,5 +1215,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mapState.map) mapState.map.invalidateSize();
     });
 
-    loadSession();
+    $('#get-started-btn').addEventListener('click', () => showAuth('login'));
+    $('#auth-back').addEventListener('click', showLanding);
+    $$('.auth-seg .segmented-btn').forEach((button) => {
+        button.addEventListener('click', () => {
+            showAuthError('');
+            setAuthMode(button.dataset.authMode);
+        });
+    });
+    $('#login-form').addEventListener('submit', submitLogin);
+    $('#signup-form').addEventListener('submit', submitSignup);
+
+    if (sessionToken()) loadSession();
+    else showLanding();
 });

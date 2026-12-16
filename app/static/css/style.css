@@ -1117,10 +1117,15 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
    Landing page
    ============================== */
 .landing {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
     background: linear-gradient(170deg, #241338 0%, #3b1f6b 38%, #6b3fb0 76%, #7e52c6 100%);
     color: #ffffff;
     overflow: hidden;
 }
+
+body.gate .tabs { display: none; }
 
 .landing-art {
     position: absolute;
@@ -1181,7 +1186,10 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
     display: flex;
     align-items: center;
     justify-content: center;
+    width: 100%;
     height: 56px;
+    border: 0;
+    cursor: pointer;
     border-radius: 28px;
     background: #ffffff;
     color: #2a1748;
@@ -1194,24 +1202,26 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
 .landing-btn:active { opacity: 0.88; }
 
 /* ==============================
-   Login page
+   Log in / Sign up
    ============================== */
-.auth-page {
-    min-height: 100dvh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px 16px;
+.auth-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    overflow-y: auto;
     background: var(--bg);
 }
 
-.auth {
-    width: 100%;
-    max-width: 390px;
+.auth-scroll {
+    min-height: 100%;
+    padding: 48px 16px 40px;
     display: flex;
     flex-direction: column;
     gap: 16px;
 }
+
+.auth-back { align-self: flex-start; margin-left: -8px; }
+.auth-seg { width: 100%; }
 
 .auth-brand {
     display: flex;

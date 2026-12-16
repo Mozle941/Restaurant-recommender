@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -69,19 +69,9 @@ def serve_index():
 
 
 @app.get("/welcome")
-def serve_landing():
-    landing = STATIC_DIR / "landing.html"
-    if landing.is_file():
-        return FileResponse(str(landing))
-    raise HTTPException(404, "landing.html not found")
-
-
 @app.get("/login")
-def serve_login():
-    login = STATIC_DIR / "login.html"
-    if login.is_file():
-        return FileResponse(str(login))
-    raise HTTPException(404, "login.html not found")
+def serve_landing():
+    return RedirectResponse("/")
 
 
 # ── Auth endpoint ──────────────────────────────────────────────────────────

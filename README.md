@@ -4,8 +4,8 @@ A small web app that suggests restaurants to a person. It combines collaborative
 
 ## What the app does today
 
-- **Landing page** (`/welcome`): a short first page with a Get Started button. It takes the person to `/login`. A person who already has a token goes straight to the app. Opening `/` without a token also goes to `/welcome`.
-- **Login page** (`/login`): email and password. The app gives back a session token. The token stays valid after a server restart.
+- **Landing screen**: the first screen inside the app when nobody is logged in. It has a Get Started button at the bottom. A person who already has a token goes straight to the app.
+- **Log in / Sign up**: both forms live in the app, with no page change. Log in takes email and password; sign up takes name, email and password. The app gives back a session token. The token stays valid after a server restart. Old `/welcome` and `/login` links now go to `/`.
 - **Browse** (`/`): a list of nearby restaurants. You can page through it.
 - **Matches**: up to 7 recommendations for you, ranked by the hybrid score, with a map of the results.
 - **Profile**: your cuisine, price and diet preferences, plus your distance setting.
@@ -62,7 +62,7 @@ Use `127.0.0.1` instead of `localhost` on Windows, or the password check can fai
 python -m uvicorn app.main:app --reload
 ```
 
-The app is at [http://localhost:8000](http://localhost:8000). The landing page is at [http://localhost:8000/welcome](http://localhost:8000/welcome). The login page is at [http://localhost:8000/login](http://localhost:8000/login). Interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
+The app is at [http://localhost:8000](http://localhost:8000). Interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 On first start the app creates the tables and adds seed data: 8 people, 15 restaurants and a set of ratings. Later starts skip the seed step.
 
@@ -85,16 +85,16 @@ flavormatch123
 | Grace   | `grace@example.com`  |
 | Hank    | `hank@example.com`   |
 
-The login page also shows this password, so the demo works without this file. The seed data is synthetic and for local use only. Do not use these accounts in production.
+The log in form also shows this password, so the demo works without this file. The seed data is synthetic and for local use only. Do not use these accounts in production.
 
 ## Login and sessions
 
-1. The person signs in on `/login`. The page sends `POST /auth/login` with an email and a password.
+1. The person signs in on the Log in form inside the app. The app sends `POST /auth/login` with an email and a password.
 2. The server compares the password with the stored hash. Passwords use PBKDF2-HMAC-SHA256 with 200,000 steps and a per-user salt. A password needs at least 8 characters.
 3. On success the server makes a random token and saves only its SHA-256 hash in the `user_sessions` table. The plain token goes back to the browser.
 4. The browser keeps the token in `localStorage` under `flavormatch.token`. Each API call sends it as `Authorization: Bearer <token>`.
 5. The server finds your session row from the token hash, then gives you the matching user. A missing or unknown token gets `401`.
-6. A session ends 168 hours (7 days) after the login. You can change this with `SESSION_TTL_HOURS`. An old token gets `401`, and the app sends you back to the login page with a short message. If the app cannot load your account at all, a dialog offers a "Log in" link instead.
+6. A session ends 168 hours (7 days) after the login. You can change this with `SESSION_TTL_HOURS`. An old token gets `401`, and the app shows the Log in form again with a short message.
 7. Expired rows are deleted during the next login, so the table does not grow without limit.
 8. Logout calls `POST /auth/logout` and deletes that session row. The token stops working at once.
 
