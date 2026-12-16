@@ -8,6 +8,7 @@ A small web app that suggests restaurants to a person. It combines collaborative
 - **Log in / Sign up**: both forms live in the app, with no page change. Log in takes email and password; sign up takes name, email and password. The app gives back a session token. The token stays valid after a server restart. Old `/welcome` and `/login` links now go to `/`.
 - **Browse** (`/`): a list of nearby restaurants. You can page through it.
 - **Matches**: up to 7 recommendations for you, ranked by the hybrid score, with a map of the results.
+- **Location**: after you log in, the app follows your live location with the browser and recommends restaurants near you. The app updates the picks when you move. If you say no, it uses the saved location of your account or Nairobi. If no restaurant is close to you, the matches screen says so.
 - **Profile**: your cuisine, price and diet preferences, plus your distance setting.
 - **Order** (demo only): a sample checkout. No payment is taken and no price is stored.
 

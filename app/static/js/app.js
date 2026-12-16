@@ -4,6 +4,7 @@
 
 const LOCATION_LABEL = 'Nairobi';
 const HOME_POINT = { latitude: -1.2921, longitude: 36.8219 };
+const MOVE_THRESHOLD_KM = 0.05;
 const THEME_KEY = 'flavormatch.theme';
 const TOKEN_KEY = 'flavormatch.token';
 const PLACEHOLDER_TOTAL = 'KES 1,500';
@@ -14,6 +15,9 @@ const BROWSE_PAGE_SIZE = 12;
 const state = {
     currentUserId: null,
     currentUser: null,
+    deviceLocation: null,
+    geoWatchId: null,
+    matchReload: false,
     prefs: { preferred_cuisines: [], preferred_price_tiers: [], dietary_restrictions: [] },
 
     matches: [],
@@ -86,6 +90,12 @@ function showAuth(mode = 'login', message = '') {
 
 function endSession(reason = '') {
     localStorage.removeItem(TOKEN_KEY);
+    stopLocating();
+    state.currentUserId = null;
+    state.currentUser = null;
+    state.deviceLocation = null;
+    state.matchReload = false;
+    updateLocationLabel();
     $$('.modal-overlay.active').forEach((el) => el.classList.remove('active'));
     if (reason) showAuth('login', reason);
     else showLanding();
@@ -217,11 +227,46 @@ function distanceKm(a, b) {
 }
 
 function userPoint() {
+    if (state.deviceLocation) return state.deviceLocation;
     const u = state.currentUser;
     if (u && u.latitude != null && u.longitude != null) {
         return { latitude: u.latitude, longitude: u.longitude };
     }
     return HOME_POINT;
+}
+
+function updateLocationLabel() {
+    $('#location-label').textContent = state.deviceLocation ? 'Your location' : LOCATION_LABEL;
+}
+
+function stopLocating() {
+    if (state.geoWatchId != null) {
+        navigator.geolocation.clearWatch(state.geoWatchId);
+        state.geoWatchId = null;
+    }
+}
+
+function locateUser(userId) {
+    stopLocating();
+    if (!navigator.geolocation) return;
+    state.geoWatchId = navigator.geolocation.watchPosition(
+        (position) => {
+            if (state.currentUserId !== userId) return;
+            const point = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+            };
+            const moved = !state.deviceLocation
+                || distanceKm(state.deviceLocation, point) > MOVE_THRESHOLD_KM;
+            if (!moved) return;
+            state.deviceLocation = point;
+            updateLocationLabel();
+            loadMatches({ reset: true });
+            if (state.activeTab === 'map') updateMap();
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+    );
 }
 
 function strengthFor(score) {
@@ -318,12 +363,16 @@ async function loadSession() {
 function setCurrentUser(user) {
     state.currentUserId = user.id;
     state.currentUser = user;
+    state.deviceLocation = null;
+    state.matchReload = false;
+    updateLocationLabel();
 
     renderProfile();
 
     resetBrowse();
     loadPreferences();
     loadMatches({ reset: true });
+    locateUser(user.id);
 }
 
 function resetBrowse() {
@@ -418,8 +467,13 @@ function renderMatches() {
     container.removeAttribute('aria-busy');
 
     if (!state.matches.length) {
-        container.innerHTML = `
-            <div class="empty-state">
+        container.innerHTML = state.deviceLocation
+            ? `<div class="empty-state">
+                <div class="empty-icon" aria-hidden="true">🍽️</div>
+                <h3>No restaurants near you</h3>
+                <p>We found no restaurants close to your location.</p>
+            </div>`
+            : `<div class="empty-state">
                 <div class="empty-icon" aria-hidden="true">🍽️</div>
                 <h3>No matches yet</h3>
                 <p>Add your preferences to get personalized picks.</p>
@@ -463,7 +517,10 @@ function renderMatchesLoading() {
 
 async function loadMatches({ reset = false } = {}) {
     if (!state.currentUserId) return;
-    if (state.isLoadingMatches) return;
+    if (state.isLoadingMatches) {
+        if (reset) state.matchReload = true;
+        return;
+    }
 
     if (reset) {
         state.matches = [];
@@ -492,6 +549,10 @@ async function loadMatches({ reset = false } = {}) {
 
     state.isLoadingMatches = false;
     renderMatches();
+    if (state.matchReload) {
+        state.matchReload = false;
+        loadMatches({ reset: true });
+    }
 }
 
 /* ---------- Browse ---------- */
@@ -1101,7 +1162,7 @@ function openOrder(restaurant) {
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', () => {
     initTheme();
-    $('#location-label').textContent = LOCATION_LABEL;
+    updateLocationLabel();
 
     $$('.tab').forEach((item) => {
         item.addEventListener('click', () => switchTab(item.dataset.tab));
