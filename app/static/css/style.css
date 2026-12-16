@@ -604,6 +604,8 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
     color: var(--muted);
 }
 
+.map-legend[hidden] { display: none; }
+
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 
 .legend-swatch {
