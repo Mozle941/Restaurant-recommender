@@ -1031,10 +1031,10 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
 
 .modal-actions { display: flex; flex-direction: column; gap: 8px; }
 
-.form-group, .auth-field { margin-bottom: 12px; }
-.form-group label, .auth-field label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding-left: 4px; }
+.form-group { margin-bottom: 12px; }
+.form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding-left: 4px; }
 
-.form-input, .auth-field input {
+.form-input {
     width: 100%;
     min-height: 44px;
     padding: 0 12px;
@@ -1045,8 +1045,8 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
     font-size: 17px;
 }
 
-.form-input:focus, .auth-field input:focus { outline: none; border-color: var(--accent); }
-.form-input::placeholder, .auth-field input::placeholder { color: var(--muted); opacity: 0.7; }
+.form-input:focus { outline: none; border-color: var(--accent); }
+.form-input::placeholder { color: var(--muted); opacity: 0.7; }
 .form-row { display: flex; gap: 12px; }
 .form-row .form-group { flex: 1; }
 
@@ -1195,7 +1195,6 @@ body.gate .tabs { display: none; }
     color: #2a1748;
     font-size: 17px;
     font-weight: 700;
-    text-decoration: none;
     box-shadow: 0 10px 30px rgba(20, 10, 40, 0.35);
 }
 

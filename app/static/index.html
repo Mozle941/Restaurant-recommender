@@ -93,33 +93,33 @@
                         <p class="auth-error" id="auth-error" role="alert" aria-live="polite"></p>
 
                         <form id="login-form" novalidate>
-                            <div class="auth-field">
+                            <div class="form-group">
                                 <label for="login-email">Email</label>
-                                <input id="login-email" name="email" type="email" autocomplete="email"
+                                <input id="login-email" class="form-input" name="email" type="email" autocomplete="email"
                                        placeholder="you@example.com" required />
                             </div>
-                            <div class="auth-field">
+                            <div class="form-group">
                                 <label for="login-password">Password</label>
-                                <input id="login-password" name="password" type="password"
+                                <input id="login-password" class="form-input" name="password" type="password"
                                        autocomplete="current-password" placeholder="Your password" required />
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="login-submit">Log in</button>
                         </form>
 
                         <form id="signup-form" hidden novalidate>
-                            <div class="auth-field">
+                            <div class="form-group">
                                 <label for="signup-name">Name</label>
-                                <input id="signup-name" name="name" type="text" autocomplete="name"
+                                <input id="signup-name" class="form-input" name="name" type="text" autocomplete="name"
                                        placeholder="e.g. Jane Doe" required />
                             </div>
-                            <div class="auth-field">
+                            <div class="form-group">
                                 <label for="signup-email">Email</label>
-                                <input id="signup-email" name="email" type="email" autocomplete="email"
+                                <input id="signup-email" class="form-input" name="email" type="email" autocomplete="email"
                                        placeholder="you@example.com" required />
                             </div>
-                            <div class="auth-field">
+                            <div class="form-group">
                                 <label for="signup-password">Password</label>
-                                <input id="signup-password" name="password" type="password" autocomplete="new-password"
+                                <input id="signup-password" class="form-input" name="password" type="password" autocomplete="new-password"
                                        placeholder="At least 8 characters" minlength="8" required />
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="signup-submit">Create account</button>

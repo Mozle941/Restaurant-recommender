@@ -68,16 +68,18 @@ function setAuthMode(mode) {
     $('#auth-hint').hidden = !isLogin;
 }
 
+function showScreen(screen) {
+    document.body.classList.toggle('gate', screen !== 'app');
+    $('#landing-screen').hidden = screen !== 'landing';
+    $('#auth-screen').hidden = screen !== 'auth';
+}
+
 function showLanding() {
-    document.body.classList.add('gate');
-    $('#landing-screen').hidden = false;
-    $('#auth-screen').hidden = true;
+    showScreen('landing');
 }
 
 function showAuth(mode = 'login', message = '') {
-    document.body.classList.add('gate');
-    $('#landing-screen').hidden = true;
-    $('#auth-screen').hidden = false;
+    showScreen('auth');
     showAuthError(message);
     setAuthMode(mode);
 }
@@ -91,9 +93,7 @@ function endSession(reason = '') {
 
 function enterApp(session) {
     localStorage.setItem(TOKEN_KEY, session.token);
-    document.body.classList.remove('gate');
-    $('#landing-screen').hidden = true;
-    $('#auth-screen').hidden = true;
+    showScreen('app');
     showAuthError('');
     $('#login-form').reset();
     $('#signup-form').reset();
@@ -1114,9 +1114,10 @@ document.addEventListener('DOMContentLoaded', () => {
         renderMatches();
     });
 
-    $$('.segmented-btn').forEach((button) => {
+    const mapModeButtons = $$('.segmented-btn[data-map-mode]');
+    mapModeButtons.forEach((button) => {
         button.addEventListener('click', () => {
-            $$('.segmented-btn').forEach((other) => {
+            mapModeButtons.forEach((other) => {
                 other.classList.remove('active');
                 other.setAttribute('aria-pressed', 'false');
             });

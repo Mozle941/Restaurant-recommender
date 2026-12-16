@@ -70,7 +70,7 @@ def serve_index():
 
 @app.get("/welcome")
 @app.get("/login")
-def serve_landing():
+def redirect_home():
     return RedirectResponse("/")
 
 
