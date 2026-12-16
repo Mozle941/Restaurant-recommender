@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -7,7 +8,7 @@ from typing import Optional
 
 from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -42,6 +43,19 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Restaurant Recommender", version="0.1.0", lifespan=lifespan)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("flavormatch")
+
+
+@app.exception_handler(Exception)
+async def log_server_error(request: Request, exc: Exception):
+    # A 500 leaves a full traceback in the server log, with the method and path.
+    logger.exception("Server error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Server error. The server log has the details."},
+    )
 
 _scorer = HybridScorer()
 _svd_cache: tuple = (None, None)
@@ -185,6 +199,7 @@ def login(request: Request, payload: dict, db: Session = Depends(get_db)):
     token = secrets.token_urlsafe(32)
     db.add(UserSession(token_hash=_hash_token(token), user_id=user.id))
     db.commit()
+    logger.info("Login ok for user %s", user.id)
     return {"token": token, "user": _public_user(user)}
 
 
