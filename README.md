@@ -2,6 +2,8 @@
 
 A small web app that suggests restaurants to a person. It combines collaborative filtering (Surprise SVD) with content-based scoring (TF-IDF + cosine similarity). The data lives in PostgreSQL. FastAPI serves both the API and the pages.
 
+**Preview:** [Open FlavorMatch on Vercel](https://restaurant-recommender-git-main-arti-son.vercel.app/)
+
 ## What the app does today
 
 - **Landing screen**: the first screen inside the app when nobody is logged in. It has a Get Started button at the bottom. A person who already has a token goes straight to the app.
