@@ -995,9 +995,95 @@ async function nextWizardStep() {
 /* ---------- Profile ---------- */
 function renderProfile() {
     const name = state.currentUser?.name || 'there';
+    const initial = name.trim().charAt(0).toUpperCase() || '?';
     $('#profile-greeting').textContent = name;
     $('#profile-email').textContent = state.currentUser?.email || '';
-    $('#profile-avatar').textContent = name.trim().charAt(0).toUpperCase() || '?';
+    $('#profile-avatar').textContent = initial;
+    $('#home-menu-avatar').textContent = initial;
+}
+
+/* ---------- Origin dropdown ---------- */
+const OD_SIDE_OFFSET = {
+    top: { x: 0, y: 8 },
+    bottom: { x: 0, y: -8 },
+    left: { x: 8, y: 0 },
+    right: { x: -8, y: 0 },
+};
+
+function initOriginDropdown(root, actions) {
+    const trigger = root.querySelector('.od-trigger');
+    const menu = root.querySelector('.od-menu');
+    const offset = OD_SIDE_OFFSET[root.dataset.side] || OD_SIDE_OFFSET.bottom;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let leaving = null;
+
+    const isOpen = () => root.classList.contains('is-open');
+
+    function open() {
+        if (leaving) {
+            leaving.onfinish = null;
+            leaving.oncancel = null;
+            leaving.cancel();
+            leaving = null;
+        }
+        if (isOpen()) return;
+        root.classList.add('is-open');
+        trigger.setAttribute('aria-expanded', 'true');
+        menu.hidden = false;
+        if (reduced) return;
+        menu.animate(
+            [
+                { opacity: 0, transform: `translate(${offset.x}px, ${offset.y}px) scale(0.96)` },
+                { opacity: 1, transform: 'translate(0, 0) scale(1)' },
+            ],
+            { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+    }
+
+    function close() {
+        if (!isOpen()) return;
+        root.classList.remove('is-open');
+        trigger.setAttribute('aria-expanded', 'false');
+        if (reduced) {
+            menu.hidden = true;
+            return;
+        }
+        leaving = menu.animate(
+            [
+                { opacity: 1, transform: 'translate(0, 0) scale(1)' },
+                { opacity: 0, transform: `translate(${offset.x * 0.4}px, ${offset.y * 0.4}px) scale(0.97)` },
+            ],
+            { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+        );
+        leaving.onfinish = () => {
+            leaving = null;
+            if (!isOpen()) menu.hidden = true;
+        };
+        leaving.oncancel = () => {
+            leaving = null;
+            if (!isOpen()) menu.hidden = true;
+        };
+    }
+
+    trigger.addEventListener('click', () => (isOpen() ? close() : open()));
+
+    menu.querySelectorAll('.od-item').forEach((item) => {
+        item.addEventListener('click', () => {
+            const action = actions[item.dataset.action];
+            close();
+            if (action) action();
+        });
+    });
+
+    document.addEventListener('mousedown', (event) => {
+        if (isOpen() && !root.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isOpen()) {
+            close();
+            trigger.focus();
+        }
+    });
 }
 
 /* ---------- Confirm order ---------- */
@@ -1220,7 +1306,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#open-about-btn').addEventListener('click', () => switchTab('about'));
     $('#prefs-back').addEventListener('click', backWizardStep);
     $('#about-back').addEventListener('click', () => switchTab('profile'));
-    $('#logout-btn').addEventListener('click', async () => {
+    const logOut = async () => {
         try {
             await fetch('/auth/logout', {
                 method: 'POST',
@@ -1230,6 +1316,13 @@ document.addEventListener('DOMContentLoaded', () => {
             /* the token is thrown away either way */
         }
         endSession();
+    };
+    $('#logout-btn').addEventListener('click', logOut);
+    initOriginDropdown($('#home-menu'), {
+        profile: () => switchTab('profile'),
+        preferences: openPreferences,
+        about: () => switchTab('about'),
+        logout: logOut,
     });
     $('#skip-step-btn').addEventListener('click', nextWizardStep);
     $('#continue-btn').addEventListener('click', nextWizardStep);
