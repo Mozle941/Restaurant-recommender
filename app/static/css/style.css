@@ -1139,7 +1139,10 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
     position: absolute;
     inset: 0;
     z-index: 5;
-    background: linear-gradient(170deg, #241338 0%, #3b1f6b 38%, #6b3fb0 76%, #7e52c6 100%);
+    background:
+        linear-gradient(180deg, rgba(24, 12, 40, 0.3) 0%, rgba(24, 12, 40, 0.18) 32%, rgba(24, 12, 40, 0.86) 62%, #160b27 100%),
+        url("/static/images/landing.webp") center / cover no-repeat,
+        #241338;
     color: #ffffff;
     overflow: hidden;
 }
@@ -1147,12 +1150,7 @@ body.tabbar-hidden .scroll { padding-bottom: 40px; }
 body.gate .tabs { display: none; }
 
 .landing-art {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: auto;
-    stroke: none;
+    display: none;
 }
 
 .landing-copy {
