@@ -431,13 +431,52 @@ function visibleMatches() {
     });
 }
 
-function skeletonMarkup() {
+const SKELETON_MATCH_ROW = `
+    <div class="skeleton-row" aria-hidden="true">
+        <div class="sk sk--thumb"></div>
+        <div class="grow skeleton-lines">
+            <div class="sk sk--name"></div>
+            <div class="sk sk--sub"></div>
+        </div>
+        <div class="sk sk--badge"></div>
+    </div>`;
+
+const SKELETON_BROWSE_ROW = `
+    <div class="skeleton-row" aria-hidden="true">
+        <div class="sk sk--thumb"></div>
+        <div class="grow skeleton-lines">
+            <div class="sk sk--name"></div>
+            <div class="sk sk--sub"></div>
+        </div>
+        <div class="sk sk--chev"></div>
+    </div>`;
+
+function matchesSkeletonMarkup(count) {
+    const rows = Math.max(count - 1, 0);
     return `
         <article class="match-card skeleton-card" aria-hidden="true">
-            <div class="sk sk--title"></div>
+            <div class="sk sk--photo"></div>
+            <div class="skeleton-body">
+                <div class="sk sk--title"></div>
+                <div class="sk sk--meta"></div>
+                <div class="sk sk--reason"></div>
+            </div>
+        </article>
+        ${rows ? `<div class="grp" aria-hidden="true">${SKELETON_MATCH_ROW.repeat(rows)}</div>` : ''}`;
+}
+
+function browseSkeletonMarkup(count) {
+    return `<div class="grp" aria-hidden="true">${SKELETON_BROWSE_ROW.repeat(count)}</div>`;
+}
+
+function modalSkeletonMarkup() {
+    return `
+        <div class="skeleton-lines" aria-hidden="true">
             <div class="sk sk--line"></div>
-            <div class="sk sk--short"></div>
-        </article>`;
+            <div class="sk sk--line sk--w70"></div>
+            <div class="sk sk--block"></div>
+            <div class="sk sk--btn"></div>
+        </div>`;
 }
 
 function openOnKey(el, fn) {
@@ -533,7 +572,7 @@ function renderMatches() {
 function renderMatchesLoading() {
     const container = $('#recs-content');
     container.setAttribute('aria-busy', 'true');
-    container.innerHTML = skeletonMarkup().repeat(Math.min(MATCH_BATCH, MATCH_MAX - state.matchOffset));
+    container.innerHTML = matchesSkeletonMarkup(Math.min(MATCH_BATCH, MATCH_MAX - state.matchOffset));
 
     const button = $('#find-match-btn');
     button.disabled = true;
@@ -608,9 +647,17 @@ async function loadRestaurants({ reset = false } = {}) {
 
     state.isLoadingBrowse = true;
     const container = $('#browse-content');
+    container.setAttribute('aria-busy', 'true');
 
     if (!state.restaurants.length) {
-        container.innerHTML = '<div class="loading"><div class="spinner"></div><span>Loading restaurants…</span></div>';
+        container.innerHTML = browseSkeletonMarkup(BROWSE_PAGE_SIZE);
+    } else {
+        const more = container.querySelector('.btn-outline');
+        if (more) {
+            more.disabled = true;
+            more.textContent = 'Loading…';
+        }
+        container.insertAdjacentHTML('beforeend', browseSkeletonMarkup(3));
     }
 
     try {
@@ -622,6 +669,7 @@ async function loadRestaurants({ reset = false } = {}) {
         state.browseLoaded = true;
         renderBrowse();
     } catch (e) {
+        container.removeAttribute('aria-busy');
         container.innerHTML = `<div class="empty-state"><h3>Could not load restaurants</h3><p>${escapeHtml(e.message)}</p></div>`;
     }
 
@@ -631,6 +679,7 @@ async function loadRestaurants({ reset = false } = {}) {
 
 function renderBrowse() {
     const container = $('#browse-content');
+    container.removeAttribute('aria-busy');
     container.innerHTML = '';
 
     if (!state.restaurants.length) {
@@ -685,10 +734,13 @@ function renderStars(rating, interactive = false) {
 }
 
 async function showRestaurantDetail(restaurantId) {
+    const overlay = $('#modal-overlay');
+    const body = $('#modal-body');
+    $('#modal-title').textContent = 'Restaurant';
+    body.innerHTML = modalSkeletonMarkup();
+    overlay.classList.add('active');
     try {
         const r = await api(`/restaurants/${restaurantId}`);
-        const overlay = $('#modal-overlay');
-        const body = $('#modal-body');
         $('#modal-title').textContent = r.name;
 
         body.innerHTML = `
@@ -740,8 +792,8 @@ async function showRestaurantDetail(restaurantId) {
             }
         });
 
-        overlay.classList.add('active');
     } catch (e) {
+        overlay.classList.remove('active');
         toast(`Could not open restaurant: ${e.message}`, 'error');
     }
 }

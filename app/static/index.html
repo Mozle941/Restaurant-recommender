@@ -196,8 +196,33 @@
                             <input type="search" id="match-search" placeholder="Search" autocomplete="off" />
                         </label>
 
-                        <div class="stack" id="recs-content" aria-live="polite">
-                            <div class="loading"><div class="spinner"></div><span>Loading matches…</span></div>
+                        <div class="stack" id="recs-content" aria-live="polite" aria-busy="true">
+                            <article class="match-card skeleton-card" aria-hidden="true">
+                                <div class="sk sk--photo"></div>
+                                <div class="skeleton-body">
+                                    <div class="sk sk--title"></div>
+                                    <div class="sk sk--meta"></div>
+                                    <div class="sk sk--reason"></div>
+                                </div>
+                            </article>
+                            <div class="grp" aria-hidden="true">
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--badge"></div>
+                                </div>
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--badge"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -213,8 +238,41 @@
                             <h1 class="screen-title">Restaurants</h1>
                             <p class="section-sub">Every restaurant in the catalog.</p>
                         </div>
-                        <div id="browse-content">
-                            <div class="loading"><div class="spinner"></div><span>Loading restaurants…</span></div>
+                        <div id="browse-content" aria-busy="true">
+                            <div class="grp" aria-hidden="true">
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--chev"></div>
+                                </div>
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--chev"></div>
+                                </div>
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--chev"></div>
+                                </div>
+                                <div class="skeleton-row">
+                                    <div class="sk sk--thumb"></div>
+                                    <div class="grow skeleton-lines">
+                                        <div class="sk sk--name"></div>
+                                        <div class="sk sk--sub"></div>
+                                    </div>
+                                    <div class="sk sk--chev"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
