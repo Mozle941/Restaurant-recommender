@@ -50,7 +50,7 @@ function sessionToken() {
 
 /* ---------- Landing and auth ---------- */
 const AUTH_COPY = {
-    login: { title: 'Welcome back', sub: 'Log in to see your matches.' },
+    login: { title: 'Login', sub: '' },
     signup: { title: 'Create an account', sub: 'Tell us who you are and start finding meals.' },
     forgot: { title: 'Reset your password', sub: 'Enter your email and we will send you a link.' },
     reset: { title: 'Choose a new password', sub: 'Type a new password for your account.' },
@@ -65,18 +65,17 @@ function showAuthError(message, kind = 'error') {
 
 function setAuthMode(mode) {
     state.authMode = mode;
-    $$('.auth-seg .segmented-btn').forEach((button) => {
-        const on = button.dataset.authMode === mode;
-        button.classList.toggle('active', on);
-        button.setAttribute('aria-pressed', String(on));
-    });
-    $('.auth-seg').hidden = mode === 'forgot' || mode === 'reset';
     $('#login-form').hidden = mode !== 'login';
     $('#signup-form').hidden = mode !== 'signup';
     $('#forgot-form').hidden = mode !== 'forgot';
     $('#reset-form').hidden = mode !== 'reset';
     $('#auth-title').textContent = AUTH_COPY[mode].title;
     $('#auth-sub').textContent = AUTH_COPY[mode].sub;
+    $('#auth-sub').hidden = !AUTH_COPY[mode].sub;
+    const alt = mode === 'login' || mode === 'signup';
+    $('#auth-alt').hidden = !alt;
+    $('#auth-alt-text').textContent = mode === 'login' ? "Don't have an account?" : 'Already have an account?';
+    $('#auth-alt-btn').textContent = mode === 'login' ? 'Register' : 'Login';
     $('#auth-hint').hidden = mode !== 'login' || !$('#auth-hint').innerHTML;
 }
 
@@ -111,26 +110,32 @@ function showAuth(mode = 'login', message = '', kind = 'error') {
     setAuthMode(mode);
 }
 
+function setPasswordToggle(wrap) {
+    const toggle = wrap.querySelector('.password-toggle');
+    const show = wrap.querySelector('input').type === 'text';
+    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-pressed', String(show));
+    if (toggle.classList.contains('icon-toggle')) {
+        toggle.querySelector('.lock-closed').hidden = show;
+        toggle.querySelector('.lock-open').hidden = !show;
+    } else {
+        toggle.textContent = show ? 'Hide' : 'Show';
+    }
+}
+
 function resetPasswordToggles() {
     $$('.password-input').forEach((wrap) => {
         wrap.querySelector('input').type = 'password';
-        const toggle = wrap.querySelector('.password-toggle');
-        toggle.textContent = 'Show';
-        toggle.setAttribute('aria-label', 'Show password');
-        toggle.setAttribute('aria-pressed', 'false');
+        setPasswordToggle(wrap);
     });
 }
 
 function initPasswordToggles() {
     $$('.password-input').forEach((wrap) => {
         const input = wrap.querySelector('input');
-        const toggle = wrap.querySelector('.password-toggle');
-        toggle.addEventListener('click', () => {
-            const show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            toggle.textContent = show ? 'Hide' : 'Show';
-            toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-            toggle.setAttribute('aria-pressed', String(show));
+        wrap.querySelector('.password-toggle').addEventListener('click', () => {
+            input.type = input.type === 'password' ? 'text' : 'password';
+            setPasswordToggle(wrap);
         });
     });
 }
@@ -190,7 +195,7 @@ async function submitLogin(event) {
         showAuthError(e.message);
     }
     button.disabled = false;
-    button.textContent = 'Log in';
+    button.textContent = 'Login';
 }
 
 async function createAccount({ name, email, password, latitude = null, longitude = null }) {
@@ -1525,11 +1530,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $('#get-started-btn').addEventListener('click', () => showAuth('login'));
     $('#auth-back').addEventListener('click', showLanding);
-    $$('.auth-seg .segmented-btn').forEach((button) => {
-        button.addEventListener('click', () => {
-            showAuthError('');
-            setAuthMode(button.dataset.authMode);
-        });
+    $('#auth-alt-btn').addEventListener('click', () => {
+        showAuthError('');
+        setAuthMode(state.authMode === 'login' ? 'signup' : 'login');
     });
     $('#login-form').addEventListener('submit', submitLogin);
     $('#signup-form').addEventListener('submit', submitSignup);
