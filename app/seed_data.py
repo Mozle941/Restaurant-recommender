@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, engine, Base
 from app.auth import hash_password, verify_password
-from app.models import User, UserSession, Restaurant, Rating, UserPreference
+from app.models import User, UserSession, Restaurant, Rating, UserPreference, PasswordResetToken
 
 # Every seeded person gets this password so the login page works locally.
 DEMO_PASSWORD = "flavormatch123"
@@ -103,6 +103,7 @@ def remove_demo_accounts() -> int:
             db.query(Rating).filter(Rating.user_id == user.id).delete(synchronize_session=False)
             db.query(UserPreference).filter(UserPreference.user_id == user.id).delete(synchronize_session=False)
             db.query(UserSession).filter(UserSession.user_id == user.id).delete(synchronize_session=False)
+            db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).delete(synchronize_session=False)
             db.delete(user)
             removed += 1
         db.commit()

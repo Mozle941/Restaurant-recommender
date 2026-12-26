@@ -1,57 +1,58 @@
 """Counts recent tries for each key, so a script cannot guess a password.
 
-The counts live in the memory of one server process.
+The counts are rows in the database, so every server process shares them
+and a restart keeps them.
 """
-import threading
-import time
+from datetime import datetime, timedelta, timezone
 
-# The store keeps at most this many keys. The oldest key goes first.
-MAX_KEYS = 10_000
+from sqlalchemy.orm import Session
 
-_lock = threading.Lock()
-_events: dict[str, list[float]] = {}
+from app.models import RateLimitHit
 
-
-def _recent(key: str, window_seconds: float) -> list[float]:
-    """Drop the times older than the window. Call with the lock held."""
-    now = time.monotonic()
-    times = [t for t in _events.get(key, []) if now - t < window_seconds]
-    if times:
-        _events[key] = times
-    else:
-        _events.pop(key, None)
-    return times
+# Rows older than this are deleted during note(). No limit window is this long.
+MAX_AGE_SECONDS = 24 * 60 * 60
 
 
-def is_limited(key: str, limit: int, window_seconds: float) -> bool:
-    with _lock:
-        return len(_recent(key, window_seconds)) >= limit
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def retry_after(key: str, window_seconds: float) -> int:
+def _recent(db: Session, key: str, window_seconds: float):
+    cutoff = _now() - timedelta(seconds=window_seconds)
+    return db.query(RateLimitHit).filter(
+        RateLimitHit.key == key,
+        RateLimitHit.hit_at > cutoff,
+    )
+
+
+def is_limited(db: Session, key: str, limit: int, window_seconds: float) -> bool:
+    return _recent(db, key, window_seconds).count() >= limit
+
+
+def retry_after(db: Session, key: str, window_seconds: float) -> int:
     """Seconds until the oldest counted try leaves the window."""
-    with _lock:
-        times = _recent(key, window_seconds)
-        if not times:
-            return 1
-        return max(1, int(times[0] + window_seconds - time.monotonic()) + 1)
+    oldest = _recent(db, key, window_seconds).order_by(RateLimitHit.hit_at).first()
+    if not oldest:
+        return 1
+    hit_at = oldest.hit_at
+    if hit_at.tzinfo is None:
+        hit_at = hit_at.replace(tzinfo=timezone.utc)
+    left = hit_at + timedelta(seconds=window_seconds) - _now()
+    return max(1, int(left.total_seconds()) + 1)
 
 
-def note(key: str) -> None:
+def note(db: Session, key: str, window_seconds: float) -> None:
     """Count one more try."""
-    with _lock:
-        _events[key] = _events.pop(key, [])
-        _events[key].append(time.monotonic())
-        while len(_events) > MAX_KEYS:
-            _events.pop(next(iter(_events)))
+    now = _now()
+    db.query(RateLimitHit).filter(
+        RateLimitHit.hit_at <= now - timedelta(seconds=MAX_AGE_SECONDS)
+    ).delete(synchronize_session=False)
+    db.add(RateLimitHit(key=key, hit_at=now))
+    db.commit()
 
 
-def clear(key: str) -> None:
-    with _lock:
-        _events.pop(key, None)
-
-
-def reset() -> None:
-    """Forget every count. Tests use this between runs."""
-    with _lock:
-        _events.clear()
+def clear(db: Session, key: str) -> None:
+    db.query(RateLimitHit).filter(RateLimitHit.key == key).delete(
+        synchronize_session=False
+    )
+    db.commit()

@@ -71,3 +71,21 @@ class UserPreference(Base):
     preferred_price_tiers = Column(JSON, nullable=True, default=list)
     dietary_restrictions = Column(JSON, nullable=True, default=list)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PasswordResetToken(Base):
+    """A one-time password reset link. The token itself is never stored."""
+    __tablename__ = "password_reset_tokens"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class RateLimitHit(Base):
+    """One counted try for a rate limit key. All server processes share these rows."""
+    __tablename__ = "rate_limit_hits"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String(320), nullable=False, index=True)
+    hit_at = Column(DateTime(timezone=True), nullable=False, index=True)

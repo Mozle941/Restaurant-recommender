@@ -3,15 +3,23 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f2f2f7" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" id="theme-color-meta" content="#f6f1e8" />
     <title>FlavorMatch</title>
     <script>
-        try {
-            var savedTheme = localStorage.getItem('flavormatch.theme');
-            document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
-        } catch (e) {
-            document.documentElement.dataset.theme = 'light';
-        }
+        (function () {
+            var theme = 'light';
+            try {
+                var savedTheme = localStorage.getItem('flavormatch.theme');
+                if (savedTheme === 'dark' || savedTheme === 'light') theme = savedTheme;
+                else if (window.matchMedia('(prefers-color-scheme: dark)').matches) theme = 'dark';
+            } catch (e) {
+                theme = 'light';
+            }
+            document.documentElement.dataset.theme = theme;
+            var meta = document.getElementById('theme-color-meta');
+            if (meta) meta.setAttribute('content', theme === 'dark' ? '#14110e' : '#f6f1e8');
+        })();
     </script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
@@ -106,6 +114,7 @@
                                     <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
                                 </div>
                             </div>
+                            <button type="button" class="link-btn auth-forgot" id="forgot-link">Forgot password?</button>
                             <button class="btn btn-primary btn-block" type="submit" id="login-submit">Log in</button>
                         </form>
 
@@ -129,6 +138,29 @@
                                 </div>
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="signup-submit">Create account</button>
+                        </form>
+
+                        <form id="forgot-form" hidden novalidate>
+                            <div class="form-group">
+                                <label for="forgot-email">Email</label>
+                                <input id="forgot-email" class="form-input" name="email" type="email" autocomplete="email"
+                                       placeholder="you@example.com" required />
+                            </div>
+                            <button class="btn btn-primary btn-block" type="submit" id="forgot-submit">Send reset link</button>
+                            <button type="button" class="link-btn auth-switch" id="forgot-back">Back to log in</button>
+                        </form>
+
+                        <form id="reset-form" hidden novalidate>
+                            <div class="form-group">
+                                <label for="reset-password">New password</label>
+                                <div class="password-input">
+                                    <input id="reset-password" class="form-input" name="password" type="password"
+                                           autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required />
+                                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
+                                </div>
+                            </div>
+                            <button class="btn btn-primary btn-block" type="submit" id="reset-submit">Change password</button>
+                            <button type="button" class="link-btn auth-switch" id="reset-back">Back to log in</button>
                         </form>
 
                         <p class="auth-hint" id="auth-hint" hidden></p>

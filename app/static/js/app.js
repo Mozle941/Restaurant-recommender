@@ -37,6 +37,7 @@ const state = {
     mapMode: 'recs',
     activeTab: 'matches',
     authMode: 'login',
+    resetToken: '',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -51,27 +52,32 @@ function sessionToken() {
 const AUTH_COPY = {
     login: { title: 'Welcome back', sub: 'Log in to see your matches.' },
     signup: { title: 'Create an account', sub: 'Tell us who you are and start finding meals.' },
+    forgot: { title: 'Reset your password', sub: 'Enter your email and we will send you a link.' },
+    reset: { title: 'Choose a new password', sub: 'Type a new password for your account.' },
 };
 
-function showAuthError(message) {
+function showAuthError(message, kind = 'error') {
     const box = $('#auth-error');
     box.textContent = message;
     box.classList.toggle('show', Boolean(message));
+    box.classList.toggle('success', kind === 'success');
 }
 
 function setAuthMode(mode) {
-    const isLogin = mode === 'login';
     state.authMode = mode;
     $$('.auth-seg .segmented-btn').forEach((button) => {
         const on = button.dataset.authMode === mode;
         button.classList.toggle('active', on);
         button.setAttribute('aria-pressed', String(on));
     });
-    $('#login-form').hidden = !isLogin;
-    $('#signup-form').hidden = isLogin;
+    $('.auth-seg').hidden = mode === 'forgot' || mode === 'reset';
+    $('#login-form').hidden = mode !== 'login';
+    $('#signup-form').hidden = mode !== 'signup';
+    $('#forgot-form').hidden = mode !== 'forgot';
+    $('#reset-form').hidden = mode !== 'reset';
     $('#auth-title').textContent = AUTH_COPY[mode].title;
     $('#auth-sub').textContent = AUTH_COPY[mode].sub;
-    $('#auth-hint').hidden = !isLogin || !$('#auth-hint').innerHTML;
+    $('#auth-hint').hidden = mode !== 'login' || !$('#auth-hint').innerHTML;
 }
 
 async function loadDemoHint() {
@@ -92,15 +98,16 @@ function showScreen(screen) {
     document.body.classList.toggle('gate', screen !== 'app');
     $('#landing-screen').hidden = screen !== 'landing';
     $('#auth-screen').hidden = screen !== 'auth';
+    updateThemeColor();
 }
 
 function showLanding() {
     showScreen('landing');
 }
 
-function showAuth(mode = 'login', message = '') {
+function showAuth(mode = 'login', message = '', kind = 'error') {
     showScreen('auth');
-    showAuthError(message);
+    showAuthError(message, kind);
     setAuthMode(mode);
 }
 
@@ -216,6 +223,53 @@ async function submitSignup(event) {
     }
     button.disabled = false;
     button.textContent = 'Create account';
+}
+
+async function submitForgot(event) {
+    event.preventDefault();
+    showAuthError('');
+    const email = $('#forgot-email').value.trim();
+    if (!email) {
+        showAuthError('Enter your email.');
+        return;
+    }
+    const button = $('#forgot-submit');
+    button.disabled = true;
+    button.textContent = 'Sending…';
+    try {
+        const data = await postJson('/auth/forgot-password', { email });
+        $('#forgot-form').reset();
+        showAuth('login', data.message, 'success');
+    } catch (e) {
+        showAuthError(e.message);
+    }
+    button.disabled = false;
+    button.textContent = 'Send reset link';
+}
+
+async function submitReset(event) {
+    event.preventDefault();
+    showAuthError('');
+    const password = $('#reset-password').value;
+    if (password.length < 8) {
+        showAuthError('Use at least 8 characters for the password.');
+        return;
+    }
+    const button = $('#reset-submit');
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    try {
+        const data = await postJson('/auth/reset-password', { token: state.resetToken, password });
+        state.resetToken = '';
+        $('#reset-form').reset();
+        resetPasswordToggles();
+        history.replaceState(null, '', location.pathname);
+        showAuth('login', data.message, 'success');
+    } catch (e) {
+        showAuthError(e.message);
+    }
+    button.disabled = false;
+    button.textContent = 'Change password';
 }
 
 async function api(url, options = {}) {
@@ -335,10 +389,27 @@ function currentTheme() {
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
+function updateThemeColor() {
+    const meta = $('#theme-color-meta');
+    if (!meta) return;
+    const onLanding = !$('#landing-screen').hidden;
+    const color = onLanding ? '#1b110a' : (currentTheme() === 'dark' ? '#14110e' : '#f6f1e8');
+    meta.setAttribute('content', color);
+}
+
 function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     const toggle = $('#dark-mode-switch');
     if (toggle) toggle.setAttribute('aria-checked', theme === 'dark' ? 'true' : 'false');
+    updateThemeColor();
+}
+
+function savedTheme() {
+    try {
+        return localStorage.getItem(THEME_KEY);
+    } catch (e) {
+        return null;
+    }
 }
 
 function initTheme() {
@@ -347,6 +418,11 @@ function initTheme() {
         const next = currentTheme() === 'dark' ? 'light' : 'dark';
         localStorage.setItem(THEME_KEY, next);
         applyTheme(next);
+    });
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+    systemDark.addEventListener('change', (event) => {
+        if (savedTheme()) return;
+        applyTheme(event.matches ? 'dark' : 'light');
     });
 }
 
@@ -1194,12 +1270,13 @@ function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, au
     let committed = false;
     let resetTimer = null;
 
-    const maxDistance = () => Math.max(track.clientWidth - thumb.offsetWidth - 10, 1);
+    /* 4px gap on both sides, same as the thumb's top and left offset. */
+    const maxDistance = () => Math.max(track.clientWidth - thumb.offsetWidth - 8, 1);
 
     function render() {
         const x = progress * maxDistance();
         thumb.style.transform = `translateX(${x}px)`;
-        fill.style.width = `${x + thumb.offsetWidth}px`;
+        fill.style.transform = `scaleX(${(x + thumb.offsetWidth) / track.clientWidth})`;
         labelEl.style.opacity = String(Math.max(0, 1 - progress * 1.5));
         root.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
     }
@@ -1233,7 +1310,7 @@ function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, au
         labelEl.textContent = label;
         labelEl.style.opacity = '';
         thumb.style.transform = '';
-        fill.style.width = '';
+        fill.style.transform = '';
         root.setAttribute('aria-valuenow', '0');
     }
 
@@ -1340,6 +1417,8 @@ function openOrder(restaurant) {
 
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', () => {
+    /* iOS Safari shows :active styles only after a touch listener exists. */
+    document.addEventListener('touchstart', () => {}, { passive: true });
     initTheme();
     updateLocationLabel();
     loadDemoHint();
@@ -1454,8 +1533,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     $('#login-form').addEventListener('submit', submitLogin);
     $('#signup-form').addEventListener('submit', submitSignup);
+    $('#forgot-link').addEventListener('click', () => showAuth('forgot'));
+    $('#forgot-form').addEventListener('submit', submitForgot);
+    $('#reset-form').addEventListener('submit', submitReset);
+    $('#forgot-back').addEventListener('click', () => showAuth('login'));
+    $('#reset-back').addEventListener('click', () => showAuth('login'));
     initPasswordToggles();
 
-    if (sessionToken()) loadSession();
+    const resetToken = new URLSearchParams(location.search).get('reset');
+    if (resetToken) {
+        state.resetToken = resetToken;
+        showAuth('reset');
+    } else if (sessionToken()) loadSession();
     else showLanding();
 });

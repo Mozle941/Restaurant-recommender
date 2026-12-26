@@ -35,3 +35,16 @@ SIGNUP_WINDOW_MINUTES: float = float(os.getenv("SIGNUP_WINDOW_MINUTES", "60"))
 MAX_DISTANCE_KM: float = float(os.getenv("MAX_DISTANCE_KM", "25.0"))
 DEFAULT_LAT: float = float(os.getenv("DEFAULT_LAT", "-1.2833"))
 DEFAULT_LON: float = float(os.getenv("DEFAULT_LON", "36.8167"))
+
+# Password reset email. Without RESEND_API_KEY the reset link goes to the server log.
+RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+EMAIL_FROM: str = os.getenv("EMAIL_FROM", "FlavorMatch <onboarding@resend.dev>")
+APP_URL: str = os.getenv("APP_URL", "http://localhost:8000")
+
+# A reset link works once and ends this many minutes after it is sent.
+RESET_TTL_MINUTES: float = float(os.getenv("RESET_TTL_MINUTES", "30"))
+
+# Reset requests allowed from one IP, and for one email, in the window.
+RESET_MAX_ATTEMPTS: int = int(os.getenv("RESET_MAX_ATTEMPTS", "5"))
+RESET_EMAIL_MAX_ATTEMPTS: int = int(os.getenv("RESET_EMAIL_MAX_ATTEMPTS", "3"))
+RESET_WINDOW_MINUTES: float = float(os.getenv("RESET_WINDOW_MINUTES", "15"))

@@ -12,6 +12,7 @@ from app import ratelimit
 from app.config import (
     LOGIN_EMAIL_MAX_FAILURES,
     LOGIN_MAX_FAILURES,
+    RESET_TTL_MINUTES,
     SESSION_TTL_HOURS,
     SIGNUP_MAX_ATTEMPTS,
 )
@@ -252,14 +253,29 @@ class TestGetRestaurant:
 
 
 class TestRateLimitStore:
-    def test_store_drops_the_oldest_keys_at_the_cap(self, monkeypatch):
-        monkeypatch.setattr(ratelimit, "MAX_KEYS", 3)
-        for index in range(5):
-            ratelimit.note(f"ip:{index}")
+    def test_hits_live_in_the_database_and_clear(self, db):
+        ratelimit.note(db, "ip:1", 60)
+        ratelimit.note(db, "ip:1", 60)
+        assert ratelimit.is_limited(db, "ip:1", 2, 60)
+        assert ratelimit.retry_after(db, "ip:1", 60) > 0
 
-        assert len(ratelimit._events) == 3
-        assert "ip:4" in ratelimit._events
-        assert "ip:0" not in ratelimit._events
+        ratelimit.clear(db, "ip:1")
+        assert not ratelimit.is_limited(db, "ip:1", 2, 60)
+
+    def test_old_hits_are_ignored_and_deleted(self, db):
+        from app.models import RateLimitHit
+
+        old = RateLimitHit(
+            key="ip:old",
+            hit_at=datetime.now(timezone.utc) - timedelta(hours=25),
+        )
+        db.add(old)
+        db.commit()
+        assert not ratelimit.is_limited(db, "ip:old", 1, 60)
+
+        ratelimit.note(db, "ip:new", 60)
+        db.expire_all()
+        assert db.query(RateLimitHit).filter(RateLimitHit.key == "ip:old").count() == 0
 
 
 class TestCollaborativeModel:
@@ -281,3 +297,75 @@ class TestCollaborativeModel:
             assert 1 <= prediction <= 5
         finally:
             db.close()
+
+
+class TestPasswordReset:
+    def _request_link(self, client, monkeypatch, email="alice@example.com"):
+        sent = []
+        monkeypatch.setattr(
+            "app.email.send_password_reset",
+            lambda to, token: sent.append((to, token)),
+        )
+        resp = client.post("/auth/forgot-password", json={"email": email})
+        assert resp.status_code == 200
+        return resp, sent
+
+    def test_unknown_email_gets_the_same_answer_and_no_email(self, client, monkeypatch):
+        resp, sent = self._request_link(client, monkeypatch, "nobody@example.com")
+        assert resp.json() == {
+            "message": "If this email has an account, a reset link is on its way."
+        }
+        assert sent == []
+
+    def test_reset_changes_the_password_and_the_link_works_once(self, client, monkeypatch):
+        _, sent = self._request_link(client, monkeypatch)
+        assert len(sent) == 1
+        to, token = sent[0]
+        assert to == "alice@example.com"
+
+        resp = client.post(
+            "/auth/reset-password", json={"token": token, "password": "newpassword1"}
+        )
+        assert resp.status_code == 200
+
+        old = client.post(
+            "/auth/login", json={"email": "alice@example.com", "password": "flavormatch123"}
+        )
+        assert old.status_code == 401
+        new = client.post(
+            "/auth/login", json={"email": "alice@example.com", "password": "newpassword1"}
+        )
+        assert new.status_code == 200
+
+        again = client.post(
+            "/auth/reset-password", json={"token": token, "password": "anotherpass1"}
+        )
+        assert again.status_code == 400
+
+    def test_reset_ends_old_sessions(self, client, auth, monkeypatch):
+        assert client.get("/auth/me", headers=auth).status_code == 200
+        _, sent = self._request_link(client, monkeypatch)
+        token = sent[0][1]
+        resp = client.post(
+            "/auth/reset-password", json={"token": token, "password": "newpassword1"}
+        )
+        assert resp.status_code == 200
+        assert client.get("/auth/me", headers=auth).status_code == 401
+
+    def test_expired_link_and_short_password_are_refused(self, client, db, monkeypatch):
+        from app.models import PasswordResetToken
+
+        _, sent = self._request_link(client, monkeypatch)
+        token = sent[0][1]
+        short = client.post(
+            "/auth/reset-password", json={"token": token, "password": "short"}
+        )
+        assert short.status_code == 422
+
+        row = db.query(PasswordResetToken).one()
+        row.created_at = datetime.now(timezone.utc) - timedelta(minutes=RESET_TTL_MINUTES + 1)
+        db.commit()
+        expired = client.post(
+            "/auth/reset-password", json={"token": token, "password": "newpassword1"}
+        )
+        assert expired.status_code == 400

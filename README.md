@@ -7,7 +7,7 @@ A small web app that suggests restaurants to a person. It combines collaborative
 ## What the app does today
 
 - **Landing screen**: the first screen inside the app when nobody is logged in. It has a Get Started button at the bottom. A person who already has a token goes straight to the app.
-- **Log in / Sign up**: both forms live in the app, with no page change. Log in takes email and password; sign up takes name, email and password. The app gives back a session token. The token stays valid after a server restart. Old `/welcome` and `/login` links now go to `/`.
+- **Log in / Sign up**: both forms live in the app, with no page change. Log in takes email and password; sign up takes name, email and password. The app gives back a session token. The token stays valid after a server restart. Old `/welcome` and `/login` links now go to `/`. The Forgot password? link on the Log in form sends a reset link by email.
 - **Browse** (`/`): a list of nearby restaurants. You can page through it.
 - **Matches**: up to 7 recommendations for you, ranked by the hybrid score, with a map of the results.
 - **Location**: after you log in, the app follows your live location with the browser and recommends restaurants near you. The app updates the picks when you move. If you say no, it uses the saved location of your account or Nairobi. If no restaurant is close to you, the matches screen says so.
@@ -69,6 +69,35 @@ The app is at [http://localhost:8000](http://localhost:8000). Interactive API do
 
 On first start the app creates the tables. When `DEMO_MODE` is on, it also adds seed data: 8 people, 15 restaurants and a set of ratings. Later starts skip the seed step. Set `DEMO_MODE=true` in `.env` for local work.
 
+## Load real restaurants
+
+With `DEMO_MODE` off, the app adds no restaurants. Load your own restaurants from a CSV file:
+
+```bash
+python scripts/import_restaurants.py path/to/restaurants.csv
+```
+
+The script creates the tables if they do not exist yet. It uses the same `DATABASE_URL` as the app.
+
+| Column | Required | Notes |
+| ------ | -------- | ----- |
+| `name` | Yes | Restaurant name |
+| `cuisine_type` | Yes | For example `Italian` or `Thai` |
+| `price_tier` | Yes | One of `$`, `$$`, `$$$` or `$$$$` |
+| `latitude` | Yes | Number from -90 to 90 |
+| `longitude` | Yes | Number from -180 to 180 |
+| `description` | No | Short text about the restaurant |
+| `dietary_tags` | No | Tags separated by `;`, for example `vegetarian;halal` |
+
+Example file:
+
+```csv
+name,description,cuisine_type,price_tier,dietary_tags,latitude,longitude
+Mama's Kitchen,Home style food,Kenyan,$$,vegetarian;halal,-1.2921,36.8219
+```
+
+A row that has the same name and location as a row in the database is skipped, so you can run the script again with the same file. If a row is not valid, the script adds nothing and prints the line number of each problem. You can also edit the CSV by hand.
+
 ## Demo accounts
 
 All 8 seed people share one password:
@@ -108,6 +137,18 @@ Demo mode is on only when `DEMO_MODE` is `true` in the environment. Leave it uns
 
 Because sessions are rows in the database, a server restart keeps people signed in.
 
+## Password reset
+
+1. On the Log in form, the person clicks Forgot password? and types their email.
+2. `POST /auth/forgot-password` makes a random token, stores only its SHA-256 hash in the `password_reset_tokens` table, and emails the link `APP_URL/?reset=<token>`. A new request replaces an old link for the same account.
+3. The same answer goes out for an email that has an account and an email that does not, so nobody can use this form to find out who has an account.
+4. The link opens the app on the Choose a new password form. `POST /auth/reset-password` sets the new password, deletes the token, and ends every old login session for the account. The link works once and ends after `RESET_TTL_MINUTES` (default 30 minutes).
+5. The app goes back to the Log in form. The person signs in with the new password. A used or expired link gets `400`. A password with fewer than 8 characters gets `422`.
+
+Email goes out through [Resend](https://resend.com) with the `RESEND_API_KEY` variable. The `EMAIL_FROM` sender must be on a domain that Resend verifies, or use the test sender `onboarding@resend.dev` for your own email address. For local work, set no `RESEND_API_KEY`: the server log then shows the reset link, and no email is sent.
+
+Reset requests are limited for each client IP (`RESET_MAX_ATTEMPTS`, default 5) and for each email (`RESET_EMAIL_MAX_ATTEMPTS`, default 3) in `RESET_WINDOW_MINUTES` (default 15).
+
 ## Limits on login and sign-up
 
 A script can guess passwords. To slow it down, the API counts tries for each client IP.
@@ -120,7 +161,7 @@ A script can guess passwords. To slow it down, the API counts tries for each cli
 
 Change the numbers with `LOGIN_MAX_FAILURES`, `LOGIN_EMAIL_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`, `SIGNUP_MAX_ATTEMPTS` and `SIGNUP_WINDOW_MINUTES`.
 
-The counts live in the memory of one server process, which keeps at most 10,000 entries and drops the oldest key, so memory stays bounded. A restart clears them, and each worker process keeps its own counts. The limit for each email can lock a person out for 15 minutes if someone else tries their address. The email limit is higher than the IP limit because of this.
+The counts are rows in the `rate_limit_hits` table, so every server process reads the same counts and a restart keeps them. A correct login deletes both rows for that person. Rows older than 24 hours are deleted during the next counted try, so the table stays small. The limit for each email can lock a person out for 15 minutes if someone else tries their address. The email limit is higher than the IP limit because of this.
 
 You can only read or change your own account. A request for another `user_id` gets `403`.
 
@@ -134,6 +175,16 @@ Table `user_sessions`:
 | `user_id`    | `INTEGER`, not null      | Points to `users.id`; deleted with the user |
 | `created_at` | `TIMESTAMPTZ`            | Server time of the login. The session ends `SESSION_TTL_HOURS` later |
 
+### Rate limit table
+
+Table `rate_limit_hits`:
+
+| Column   | Type                     | Notes                                  |
+| -------- | ------------------------ | -------------------------------------- |
+| `id`     | `INTEGER`, primary key   |                                        |
+| `key`    | `VARCHAR(320)`, not null | Counter name, for example `login:<ip>` |
+| `hit_at` | `TIMESTAMPTZ`, not null  | Time of the counted try                |
+
 ## Endpoints
 
 A token is needed where the table says "Token".
@@ -145,6 +196,8 @@ A token is needed where the table says "Token".
 | POST   | `/auth/login`   | Public | Email + password. Returns `{token, user}`        |
 | POST   | `/auth/logout`  | Token  | Deletes the current session row                 |
 | GET    | `/auth/me`      | Token  | Returns the signed-in person                    |
+| POST   | `/auth/forgot-password` | Public | Send a reset email if the account exists |
+| POST   | `/auth/reset-password`  | Public | Set a new password with a reset token    |
 
 ### Data
 
@@ -191,6 +244,10 @@ curl -s "http://localhost:8000/recommendations/$ID" \
 | `CONTENT_WEIGHT`         | `0.4`         | Content-based weight in hybrid            |
 | `COLD_START_MIN_RATINGS` | `2`           | Min ratings before collab kicks in        |
 | `MAX_DISTANCE_KM`        | `25.0`        | Max restaurant distance from user (km)    |
+| `RESEND_API_KEY`         | unset         | Resend API key for reset emails. When unset, the reset link goes to the server log |
+| `EMAIL_FROM`             | `FlavorMatch <onboarding@resend.dev>` | Sender address of reset emails |
+| `APP_URL`                | `http://localhost:8000` | Base URL in reset email links. Set it to the public site URL in production |
+| `RESET_TTL_MINUTES`      | `30`          | Minutes a reset link stays valid          |
 
 ## Local development with Docker Compose
 
@@ -224,3 +281,4 @@ Cold-start users (< 2 ratings) receive pure content-based scores (α=0, β=1).
 - Expired sessions are cleared on login only, not by a timer.
 - `POST /users` and `GET /restaurants` need no token.
 - The order screen is a demo with a fixed total. The database stores a price tier, not a price.
+- Without `RESEND_API_KEY`, password reset emails are not sent. The reset link goes to the server log instead.

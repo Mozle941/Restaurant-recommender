@@ -19,13 +19,25 @@ from app.config import (
     LOGIN_EMAIL_MAX_FAILURES,
     LOGIN_MAX_FAILURES,
     LOGIN_WINDOW_MINUTES,
+    RESET_EMAIL_MAX_ATTEMPTS,
+    RESET_MAX_ATTEMPTS,
+    RESET_TTL_MINUTES,
+    RESET_WINDOW_MINUTES,
     SESSION_TTL_HOURS,
     SIGNUP_MAX_ATTEMPTS,
     SIGNUP_WINDOW_MINUTES,
 )
 from app import ratelimit
+from app import email as mail
 from app.database import get_db, SessionLocal
-from app.models import User, Restaurant, Rating, UserPreference, UserSession
+from app.models import (
+    User,
+    Restaurant,
+    Rating,
+    UserPreference,
+    UserSession,
+    PasswordResetToken,
+)
 from app.content_based import compute_similarity_scores
 from app.collaborative import train_svd, compute_all_predictions
 from app.hybrid import HybridScorer
@@ -141,8 +153,8 @@ def _client_key(request: Request, scope: str) -> str:
     return f"{scope}:{host}"
 
 
-def _too_many(key: str, message: str, window_seconds: float) -> HTTPException:
-    wait = ratelimit.retry_after(key, window_seconds)
+def _too_many(db: Session, key: str, message: str, window_seconds: float) -> HTTPException:
+    wait = ratelimit.retry_after(db, key, window_seconds)
     return HTTPException(
         429,
         f"{message} Try again in {wait} seconds.",
@@ -199,19 +211,19 @@ def login(request: Request, payload: dict, db: Session = Depends(get_db)):
     window = LOGIN_WINDOW_MINUTES * 60
     by_ip = _client_key(request, "login")
     by_email = f"login-email:{email}"
-    if ratelimit.is_limited(by_ip, LOGIN_MAX_FAILURES, window):
-        raise _too_many(by_ip, "Too many failed logins from this address.", window)
-    if ratelimit.is_limited(by_email, LOGIN_EMAIL_MAX_FAILURES, window):
-        raise _too_many(by_email, "Too many failed logins for this email.", window)
+    if ratelimit.is_limited(db, by_ip, LOGIN_MAX_FAILURES, window):
+        raise _too_many(db, by_ip, "Too many failed logins from this address.", window)
+    if ratelimit.is_limited(db, by_email, LOGIN_EMAIL_MAX_FAILURES, window):
+        raise _too_many(db, by_email, "Too many failed logins for this email.", window)
 
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(password, user.password_hash or ""):
-        ratelimit.note(by_ip)
-        ratelimit.note(by_email)
+        ratelimit.note(db, by_ip, window)
+        ratelimit.note(db, by_email, window)
         raise HTTPException(401, "Email or password is not correct")
 
-    ratelimit.clear(by_ip)
-    ratelimit.clear(by_email)
+    ratelimit.clear(db, by_ip)
+    ratelimit.clear(db, by_email)
 
     # Old rows are cleared here, so the table does not grow without limit.
     _drop_expired_sessions(db)
@@ -242,6 +254,80 @@ def read_me(user: User = Depends(current_user)):
     return _public_user(user)
 
 
+@app.post("/auth/forgot-password")
+def forgot_password(request: Request, payload: dict, db: Session = Depends(get_db)):
+    email = str(payload.get("email", "")).strip().lower()
+    if not email:
+        raise HTTPException(400, "Email is required")
+
+    window = RESET_WINDOW_MINUTES * 60
+    by_ip = _client_key(request, "reset")
+    by_email = f"reset-email:{email}"
+    if ratelimit.is_limited(db, by_ip, RESET_MAX_ATTEMPTS, window):
+        raise _too_many(db, by_ip, "Too many reset requests from this address.", window)
+    if ratelimit.is_limited(db, by_email, RESET_EMAIL_MAX_ATTEMPTS, window):
+        raise _too_many(db, by_email, "Too many reset requests for this email.", window)
+    ratelimit.note(db, by_ip, window)
+    ratelimit.note(db, by_email, window)
+
+    # Old links stop working at the same time, so the table stays small.
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=RESET_TTL_MINUTES)
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.created_at <= cutoff
+    ).delete(synchronize_session=False)
+
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    if user:
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.user_id == user.id
+        ).delete(synchronize_session=False)
+        token = secrets.token_urlsafe(32)
+        db.add(PasswordResetToken(token_hash=_hash_token(token), user_id=user.id))
+        db.commit()
+        mail.send_password_reset(user.email, token)
+    else:
+        db.commit()
+
+    # The same answer goes out for a real email and an unknown email,
+    # so nobody can use this endpoint to find out who has an account.
+    return {"message": "If this email has an account, a reset link is on its way."}
+
+
+@app.post("/auth/reset-password")
+def reset_password(payload: dict, db: Session = Depends(get_db)):
+    token = str(payload.get("token", "")).strip()
+    password = str(payload.get("password", ""))
+    if not token:
+        raise HTTPException(400, "Reset token is required")
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(422, f"password must be at least {PASSWORD_MIN_LENGTH} characters")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=RESET_TTL_MINUTES)
+    record = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == _hash_token(token))
+        .filter(PasswordResetToken.created_at > cutoff)
+        .first()
+    )
+    user = None
+    if record:
+        user = db.query(User).filter(User.id == record.user_id).first()
+    if not user:
+        raise HTTPException(400, "This reset link is not valid or has expired")
+
+    user.password_hash = hash_password(password)
+    # The link works once, and every old login session ends.
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id
+    ).delete(synchronize_session=False)
+    db.commit()
+    logger.info("Password reset for user %s", user.id)
+    return {"message": "Password changed. Log in with your new password."}
+
+
 # ── User endpoints ─────────────────────────────────────────────────────────
 
 
@@ -249,9 +335,9 @@ def read_me(user: User = Depends(current_user)):
 def create_user(request: Request, payload: dict, db: Session = Depends(get_db)):
     window = SIGNUP_WINDOW_MINUTES * 60
     by_ip = _client_key(request, "signup")
-    if ratelimit.is_limited(by_ip, SIGNUP_MAX_ATTEMPTS, window):
-        raise _too_many(by_ip, "Too many new accounts from here.", window)
-    ratelimit.note(by_ip)
+    if ratelimit.is_limited(db, by_ip, SIGNUP_MAX_ATTEMPTS, window):
+        raise _too_many(db, by_ip, "Too many new accounts from here.", window)
+    ratelimit.note(db, by_ip, window)
 
     name = payload.get("name", "").strip()
     email = payload.get("email", "").strip()
