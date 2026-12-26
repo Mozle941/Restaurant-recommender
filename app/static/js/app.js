@@ -36,6 +36,7 @@ const state = {
 
     mapMode: 'recs',
     activeTab: 'matches',
+    authMode: 'login',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -60,6 +61,7 @@ function showAuthError(message) {
 
 function setAuthMode(mode) {
     const isLogin = mode === 'login';
+    state.authMode = mode;
     $$('.auth-seg .segmented-btn').forEach((button) => {
         const on = button.dataset.authMode === mode;
         button.classList.toggle('active', on);
@@ -69,7 +71,21 @@ function setAuthMode(mode) {
     $('#signup-form').hidden = isLogin;
     $('#auth-title').textContent = AUTH_COPY[mode].title;
     $('#auth-sub').textContent = AUTH_COPY[mode].sub;
-    $('#auth-hint').hidden = !isLogin;
+    $('#auth-hint').hidden = !isLogin || !$('#auth-hint').innerHTML;
+}
+
+async function loadDemoHint() {
+    try {
+        const resp = await fetch('/auth/demo');
+        const data = await resp.json();
+        if (!data.enabled) return;
+        const hint = $('#auth-hint');
+        hint.innerHTML = `Demo accounts use the password <code>${escapeHtml(data.password)}</code>.`
+            + ` For example, <code>${escapeHtml(data.email)}</code>.`;
+        hint.hidden = state.authMode !== 'login';
+    } catch (e) {
+        /* no hint without a server answer */
+    }
 }
 
 function showScreen(screen) {
@@ -1326,6 +1342,7 @@ function openOrder(restaurant) {
 document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     updateLocationLabel();
+    loadDemoHint();
 
     $$('.tab').forEach((item) => {
         item.addEventListener('click', () => switchTab(item.dataset.tab));

@@ -8,6 +8,10 @@ DATABASE_URL: str = os.getenv(
     "postgresql://postgres:MozarSQL18@127.0.0.1:5432/restaurant_recommender",
 )
 
+# Demo mode adds the seed accounts, the seed data and the login hint.
+# Leave it unset in production.
+DEMO_MODE: bool = os.getenv("DEMO_MODE", "").strip().lower() in ("1", "true")
+
 COLLAB_WEIGHT: float = float(os.getenv("COLLAB_WEIGHT", "0.6"))
 CONTENT_WEIGHT: float = float(os.getenv("CONTENT_WEIGHT", "0.4"))
 _COLLAB_WEIGHT_SUM = COLLAB_WEIGHT + CONTENT_WEIGHT

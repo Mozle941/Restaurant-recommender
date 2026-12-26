@@ -6,13 +6,17 @@ import math
 import random
 from datetime import datetime, timezone
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, engine, Base
-from app.auth import hash_password
-from app.models import User, Restaurant, Rating, UserPreference
+from app.auth import hash_password, verify_password
+from app.models import User, UserSession, Restaurant, Rating, UserPreference
 
 # Every seeded person gets this password so the login page works locally.
 DEMO_PASSWORD = "flavormatch123"
+DEMO_NAMES = ("Alice", "Bob", "Charlie", "Diana", "Eve", "Frank", "Grace", "Hank")
+DEMO_EMAILS = tuple(f"{name.lower()}@example.com" for name in DEMO_NAMES)
+DEMO_EMAIL = DEMO_EMAILS[0]
 
 random.seed(42)
 
@@ -72,16 +76,39 @@ def create_seed_data():
 def _create_users(db: Session):
     if db.query(User).count() > 0:
         return
-    names = ["Alice", "Bob", "Charlie", "Diana", "Eve", "Frank", "Grace", "Hank"]
-    for i, name in enumerate(names):
+    for name, email in zip(DEMO_NAMES, DEMO_EMAILS):
         lat, lon = _ring_point(0.5, 2.0)
         db.add(User(
             name=name,
-            email=f"{name.lower()}@example.com",
+            email=email,
             password_hash=hash_password(DEMO_PASSWORD),
             latitude=lat,
             longitude=lon,
         ))
+
+
+def remove_demo_accounts() -> int:
+    """Delete the seed people when demo mode is off.
+
+    A seed account is removed only when its email is a demo email and its
+    password is still the demo password, so a real account is never touched.
+    """
+    db = SessionLocal()
+    removed = 0
+    try:
+        users = db.query(User).filter(func.lower(User.email).in_(DEMO_EMAILS)).all()
+        for user in users:
+            if not verify_password(DEMO_PASSWORD, user.password_hash or ""):
+                continue
+            db.query(Rating).filter(Rating.user_id == user.id).delete(synchronize_session=False)
+            db.query(UserPreference).filter(UserPreference.user_id == user.id).delete(synchronize_session=False)
+            db.query(UserSession).filter(UserSession.user_id == user.id).delete(synchronize_session=False)
+            db.delete(user)
+            removed += 1
+        db.commit()
+    finally:
+        db.close()
+    return removed
 
 
 def _create_restaurants(db: Session):

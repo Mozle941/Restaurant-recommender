@@ -15,6 +15,7 @@ from sqlalchemy import func
 from app.auth import MIN_LENGTH as PASSWORD_MIN_LENGTH
 from app.auth import hash_password, verify_password
 from app.config import (
+    DEMO_MODE,
     LOGIN_EMAIL_MAX_FAILURES,
     LOGIN_MAX_FAILURES,
     LOGIN_WINDOW_MINUTES,
@@ -29,13 +30,28 @@ from app.content_based import compute_similarity_scores
 from app.collaborative import train_svd, compute_all_predictions
 from app.hybrid import HybridScorer
 from app.geospatial import filter_by_distance
-from app.seed_data import init_db, create_seed_data
+from app.seed_data import (
+    DEMO_EMAIL,
+    DEMO_PASSWORD,
+    init_db,
+    create_seed_data,
+    remove_demo_accounts,
+)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("flavormatch")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
         init_db()
-        create_seed_data()
+        if DEMO_MODE:
+            create_seed_data()
+        else:
+            removed = remove_demo_accounts()
+            if removed:
+                logger.info("Removed %s demo accounts", removed)
     except Exception as exc:
         import warnings
         warnings.warn(f"Database initialization skipped: {exc}")
@@ -43,9 +59,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Restaurant Recommender", version="0.1.0", lifespan=lifespan)
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("flavormatch")
 
 
 @app.exception_handler(Exception)
@@ -89,6 +102,13 @@ def redirect_home():
 
 
 # ── Auth endpoint ──────────────────────────────────────────────────────────
+
+
+@app.get("/auth/demo")
+def demo_hint():
+    if not DEMO_MODE:
+        return {"enabled": False}
+    return {"enabled": True, "email": DEMO_EMAIL, "password": DEMO_PASSWORD}
 
 
 def _public_user(user: User) -> dict:

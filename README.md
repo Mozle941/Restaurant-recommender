@@ -67,7 +67,7 @@ python -m uvicorn app.main:app --reload
 
 The app is at [http://localhost:8000](http://localhost:8000). Interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-On first start the app creates the tables and adds seed data: 8 people, 15 restaurants and a set of ratings. Later starts skip the seed step.
+On first start the app creates the tables. When `DEMO_MODE` is on, it also adds seed data: 8 people, 15 restaurants and a set of ratings. Later starts skip the seed step. Set `DEMO_MODE=true` in `.env` for local work.
 
 ## Demo accounts
 
@@ -88,7 +88,12 @@ flavormatch123
 | Grace   | `grace@example.com`  |
 | Hank    | `hank@example.com`   |
 
-The log in form also shows this password, so the demo works without this file. The seed data is synthetic and for local use only. Do not use these accounts in production.
+The log in form also shows this password when demo mode is on, so the demo works without this file. The seed data is synthetic and for local use only.
+
+Demo mode is on only when `DEMO_MODE` is `true` in the environment. Leave it unset in production. When it is off:
+
+- The app adds no seed data, and the log in form shows no hint. `GET /auth/demo` returns `{"enabled": false}` and sends no password.
+- At start, the app deletes the 8 seed accounts that still use the demo password, with their sessions, ratings and preferences. A real account with another password is kept.
 
 ## Login and sessions
 
@@ -181,6 +186,7 @@ curl -s "http://localhost:8000/recommendations/$ID" \
 | ------------------------ | ------------- | ----------------------------------------- |
 | `DATABASE_URL`           | —             | PostgreSQL connection string              |
 | `SESSION_TTL_HOURS`      | `168`         | Hours a login session stays valid         |
+| `DEMO_MODE`              | unset (off)   | Seed demo accounts and show the login hint. Keep it off in production |
 | `COLLAB_WEIGHT`          | `0.6`         | Collaborative filtering weight in hybrid  |
 | `CONTENT_WEIGHT`         | `0.4`         | Content-based weight in hybrid            |
 | `COLD_START_MIN_RATINGS` | `2`           | Min ratings before collab kicks in        |
