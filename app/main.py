@@ -220,7 +220,7 @@ def login(request: Request, payload: dict, db: Session = Depends(get_db)):
     if not user or not verify_password(password, user.password_hash or ""):
         ratelimit.note(db, by_ip, window)
         ratelimit.note(db, by_email, window)
-        raise HTTPException(401, "Email or password is not correct")
+        raise HTTPException(401, "Email or password is not correct.")
 
     ratelimit.clear(db, by_ip)
     ratelimit.clear(db, by_email)
