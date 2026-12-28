@@ -1,6 +1,8 @@
 import hashlib
 import logging
 import secrets
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,8 +11,9 @@ from typing import Optional
 from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+import httpx
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from app.auth import MIN_LENGTH as PASSWORD_MIN_LENGTH
 from app.auth import hash_password, verify_password
@@ -546,10 +549,20 @@ def submit_rating(
 def list_restaurants(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
+    q: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    restaurants = db.query(Restaurant).order_by(Restaurant.id).offset(offset).limit(limit).all()
-    total = db.query(func.count(Restaurant.id)).scalar()
+    query = db.query(Restaurant)
+    text = (q or "").strip()
+    if text:
+        escaped = text.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        query = query.filter(or_(
+            func.lower(Restaurant.name).like(pattern, escape="\\"),
+            func.lower(Restaurant.cuisine_type).like(pattern, escape="\\"),
+        ))
+    restaurants = query.order_by(Restaurant.id).offset(offset).limit(limit).all()
+    total = query.count()
     avg_ratings = dict(
         db.query(Rating.restaurant_id, func.avg(Rating.rating))
         .filter(Rating.restaurant_id.in_([r.id for r in restaurants]))
@@ -574,6 +587,68 @@ def list_restaurants(
     "total": total,
     "has_more": (offset + limit) < total,
 }
+
+
+_GEOCODE_CACHE: dict[tuple[str, str], Optional[str]] = {}
+_GEOCODE_LOCK = threading.Lock()
+_GEOCODE_LAST = 0.0
+_GEOCODE_URL = "https://nominatim.openstreetmap.org/reverse"
+
+
+def _place_from_address(data: object) -> Optional[str]:
+    address = data.get("address") if isinstance(data, dict) else None
+    if not isinstance(address, dict):
+        return None
+    for key in ("city", "town", "village", "municipality", "hamlet", "county", "state", "country"):
+        value = str(address.get(key) or "").strip()
+        if value and not value.lower().endswith(" ward"):
+            return value
+    return None
+
+
+def _reverse_geocode(lat: float, lon: float) -> Optional[str]:
+    """Look up a place name. One request per second, as OpenStreetMap asks."""
+    global _GEOCODE_LAST
+    key = (f"{lat:.3f}", f"{lon:.3f}")
+    with _GEOCODE_LOCK:
+        if key in _GEOCODE_CACHE:
+            return _GEOCODE_CACHE[key]
+        wait = 1.0 - (time.monotonic() - _GEOCODE_LAST)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            resp = httpx.get(
+                _GEOCODE_URL,
+                params={
+                    "format": "jsonv2",
+                    "lat": key[0],
+                    "lon": key[1],
+                    "zoom": 10,
+                    "addressdetails": 1,
+                },
+                headers={"User-Agent": "FlavorMatch/1.0"},
+                timeout=5.0,
+            )
+            if resp.status_code != 200:
+                return None
+            place = _place_from_address(resp.json())
+        except Exception:
+            return None
+        finally:
+            _GEOCODE_LAST = time.monotonic()
+        if len(_GEOCODE_CACHE) >= 500:
+            _GEOCODE_CACHE.clear()
+        _GEOCODE_CACHE[key] = place
+        return place
+
+
+@app.get("/geocode")
+def reverse_geocode(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    user: User = Depends(current_user),
+):
+    return {"place": _reverse_geocode(lat, lon)}
 
 
 @app.get("/restaurants/{restaurant_id}")

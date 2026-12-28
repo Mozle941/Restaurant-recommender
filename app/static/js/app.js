@@ -26,6 +26,10 @@ const state = {
     matchHasMore: true,
     isLoadingMatches: false,
     query: '',
+    searchResults: [],
+    searchLoading: false,
+    searchError: false,
+    searchSeq: 0,
     radiusKm: 25,
 
     restaurants: [],
@@ -343,13 +347,37 @@ function userPoint() {
     return HOME_POINT;
 }
 
-function updateLocationLabel() {
+let locationLabelSeq = 0;
+
+function locationSource() {
+    if (state.deviceLocation) {
+        return { point: state.deviceLocation, fallback: 'Current location', lookup: true };
+    }
     const u = state.currentUser;
-    const hasSaved = u && u.latitude != null && u.longitude != null;
-    const label = state.deviceLocation
-        ? 'Your location'
-        : (hasSaved ? 'Your saved location' : LOCATION_LABEL);
-    $('#location-label').textContent = label;
+    if (u && u.latitude != null && u.longitude != null) {
+        return {
+            point: { latitude: u.latitude, longitude: u.longitude },
+            fallback: 'Saved location',
+            lookup: true,
+        };
+    }
+    return { point: HOME_POINT, fallback: LOCATION_LABEL, lookup: false };
+}
+
+function updateLocationLabel() {
+    const seq = ++locationLabelSeq;
+    const source = locationSource();
+    const label = $('#location-label');
+    label.textContent = source.fallback;
+    if (!source.lookup || !state.currentUserId) return;
+    api(`/geocode?lat=${source.point.latitude}&lon=${source.point.longitude}`)
+        .then((data) => {
+            if (seq !== locationLabelSeq || !data.place) return;
+            label.textContent = data.place;
+        })
+        .catch(() => {
+            /* keep the fallback label when the place is unknown */
+        });
 }
 
 function stopLocating() {
@@ -644,10 +672,52 @@ function matchReason(r) {
     return `${rating} · ${Math.round((r.score ?? 0) * 100)}% match`;
 }
 
+function renderSearchMatches(container, query) {
+    if (state.searchLoading) {
+        container.setAttribute('aria-busy', 'true');
+        container.innerHTML = matchesSkeletonMarkup(3);
+        return;
+    }
+    if (state.searchError) {
+        container.innerHTML = `<div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">🍽️</div>
+            <h3>Couldn't search restaurants</h3>
+            <p>Check your connection, then try again.</p>
+        </div>`;
+        return;
+    }
+    const results = state.searchResults;
+    if (!results.length) {
+        container.innerHTML = `<div class="empty-state">
+            <div class="empty-icon" aria-hidden="true">🍽️</div>
+            <h3>No matches for "${escapeHtml(query)}"</h3>
+            <p>No restaurant name or cuisine matches that search. Try another name or cuisine.</p>
+        </div>`;
+        return;
+    }
+    container.innerHTML = `
+        <div class="row">
+            <h2 class="title-2">Search results</h2>
+            <span class="foot">${results.length} ${results.length === 1 ? 'restaurant' : 'restaurants'}</span>
+        </div>`;
+    const grid = document.createElement('div');
+    grid.className = 'grp';
+    results.forEach((r) => grid.appendChild(createBrowseCard(r)));
+    container.appendChild(grid);
+}
+
 function renderMatches() {
     const container = $('#recs-content');
     const button = $('#find-match-btn');
     container.removeAttribute('aria-busy');
+    const query = state.query.trim();
+
+    if (query) {
+        button.hidden = true;
+        renderSearchMatches(container, query);
+        return;
+    }
+    button.hidden = false;
 
     if (!state.matches.length) {
         container.innerHTML = state.deviceLocation
@@ -664,17 +734,21 @@ function renderMatches() {
     } else {
         const list = visibleMatches();
         if (list.length) {
-            const top = !state.query ? list[0] : null;
-            const rest = top ? list.slice(1) : list;
+            const top = list[0];
+            const rest = list.slice(1);
             container.innerHTML = `
-                ${top ? matchCard(top) : ''}
+                ${matchCard(top)}
                 <div class="row">
                     <h2 class="title-2">More picks</h2>
                     <span class="foot" id="matches-count"></span>
                 </div>
                 <div class="grp">${rest.map(matchRow).join('')}</div>`;
         } else {
-            container.innerHTML = `<div class="empty-state"><h3>No matches for that search</h3><p>Try another name or cuisine.</p></div>`;
+            container.innerHTML = `<div class="empty-state">
+                <div class="empty-icon" aria-hidden="true">🍽️</div>
+                <h3>No restaurants in range</h3>
+                <p>No picks are within ${state.radiusKm} km of your location.</p>
+            </div>`;
         }
 
         container.querySelectorAll('[data-id]').forEach((card) => {
@@ -688,10 +762,54 @@ function renderMatches() {
     if (count) count.textContent = `Showing ${state.matches.length} of ${MATCH_MAX} picks`;
 }
 
+let searchTimer = null;
+
+async function runSearch(query, seq) {
+    try {
+        const results = [];
+        const limit = 100;
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+            const data = await api(`/restaurants?q=${encodeURIComponent(query)}&offset=${offset}&limit=${limit}`);
+            if (state.searchSeq !== seq) return;
+            results.push(...data.restaurants);
+            offset += data.restaurants.length;
+            hasMore = Boolean(data.has_more) && data.restaurants.length > 0;
+        }
+        state.searchResults = results;
+    } catch (e) {
+        if (state.searchSeq !== seq) return;
+        state.searchError = true;
+    }
+    state.searchLoading = false;
+    renderMatches();
+}
+
+function handleSearchInput(value) {
+    state.query = value;
+    const query = value.trim();
+    clearTimeout(searchTimer);
+    const seq = ++state.searchSeq;
+    if (!query) {
+        state.searchLoading = false;
+        state.searchError = false;
+        state.searchResults = [];
+        renderMatches();
+        return;
+    }
+    state.searchLoading = true;
+    state.searchError = false;
+    renderMatches();
+    searchTimer = setTimeout(() => runSearch(query, seq), 200);
+}
+
 function renderMatchesLoading() {
     const container = $('#recs-content');
-    container.setAttribute('aria-busy', 'true');
-    container.innerHTML = matchesSkeletonMarkup(Math.min(MATCH_BATCH, MATCH_MAX - state.matchOffset));
+    if (!state.query.trim()) {
+        container.setAttribute('aria-busy', 'true');
+        container.innerHTML = matchesSkeletonMarkup(Math.min(MATCH_BATCH, MATCH_MAX - state.matchOffset));
+    }
 
     const button = $('#find-match-btn');
     button.disabled = true;
@@ -1495,8 +1613,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#find-match-btn').addEventListener('click', () => loadMatches());
 
     $('#match-search').addEventListener('input', (event) => {
-        state.query = event.target.value;
-        renderMatches();
+        handleSearchInput(event.target.value);
     });
 
     const mapModeButtons = $$('.segmented-btn[data-map-mode]');
