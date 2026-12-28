@@ -14,3 +14,8 @@ __pycache__/
 ## Skills
 .agents/
 .claude/
+## Local tools and notes
+.freebuff/
+.impeccable/
+PRODUCT.md
+skills-lock.json
