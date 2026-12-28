@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
           integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
           crossorigin="" />
-    <link rel="stylesheet" href="/static/css/style.css?v=6" />
+    <link rel="stylesheet" href="/static/css/style.css?v=7" />
 </head>
 <body>
     <div class="phone">
@@ -67,12 +67,12 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v5.5a2.5 2.5 0 005 0V3"></path><path d="M9.5 3v18"></path><path d="M17 3c-1.6 2-2.4 4.3-2.4 6.5 0 1.8.8 3 2.4 3.3V21"></path></svg>
                         <span>FlavorMatch</span>
                     </p>
-                    <h1 class="landing-title">Find your<br /><span>next favourite</span><br />meal</h1>
-                    <p class="landing-sub">Tell us what you like. FlavorMatch scores every restaurant for you and picks the best places near you.</p>
+                    <h1 class="landing-title">Find your<br /><span>next favorite</span><br />meal</h1>
+                    <p class="landing-sub">FlavorMatch ranks nearby restaurants for you and shows the best picks on a map.</p>
                 </div>
 
                 <div class="landing-cta">
-                    <button type="button" class="landing-btn" id="get-started-btn">Get Started</button>
+                    <button type="button" class="landing-btn" id="get-started-btn">Find a place to eat</button>
                 </div>
             </div>
 
@@ -90,7 +90,7 @@
                     </div>
 
                     <div class="auth-card">
-                        <h1 id="auth-title">Login</h1>
+                        <h1 id="auth-title">Log in</h1>
                         <p class="auth-sub" id="auth-sub" hidden></p>
 
                         <p class="auth-error" id="auth-error" role="alert" aria-live="polite"></p>
@@ -117,8 +117,8 @@
                                     </button>
                                 </div>
                             </div>
-                            <button type="button" class="link-btn auth-forgot" id="forgot-link">Forgot Password?</button>
-                            <button class="btn btn-primary btn-block" type="submit" id="login-submit">Login</button>
+                            <button type="button" class="link-btn auth-forgot" id="forgot-link">Forgot password?</button>
+                            <button class="btn btn-primary btn-block" type="submit" id="login-submit">Log in</button>
                         </form>
 
                         <form id="signup-form" hidden novalidate>
@@ -152,6 +152,7 @@
                                         <svg class="lock-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 017.5-2"></path></svg>
                                     </button>
                                 </div>
+                                <p class="foot" style="margin: 6px 0 0 4px">At least 8 characters.</p>
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="signup-submit">Create account</button>
                         </form>
@@ -182,6 +183,7 @@
                                         <svg class="lock-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 017.5-2"></path></svg>
                                     </button>
                                 </div>
+                                <p class="foot" style="margin: 6px 0 0 4px">At least 8 characters.</p>
                             </div>
                             <button class="btn btn-primary btn-block" type="submit" id="reset-submit">Change password</button>
                             <button type="button" class="link-btn auth-switch" id="reset-back">Back to log in</button>
@@ -189,7 +191,7 @@
 
                         <p class="auth-alt" id="auth-alt">
                             <span id="auth-alt-text">Don't have an account?</span>
-                            <button type="button" class="link-btn auth-alt-btn" id="auth-alt-btn">Register</button>
+                            <button type="button" class="link-btn auth-alt-btn" id="auth-alt-btn">Create account</button>
                         </p>
 
                         <p class="auth-hint" id="auth-hint" hidden></p>
@@ -285,7 +287,7 @@
                     </div>
 
                     <div class="dock">
-                        <button class="btn btn-primary btn-block" id="find-match-btn" disabled>Find my next match</button>
+                        <button class="btn btn-primary btn-block" id="find-match-btn" disabled>Show more matches</button>
                     </div>
                 </section>
 
@@ -294,7 +296,7 @@
                     <div class="scroll">
                         <div class="screen-head">
                             <h1 class="screen-title">Restaurants</h1>
-                            <p class="section-sub">Every restaurant in the catalog.</p>
+                            <p class="section-sub">All restaurants in FlavorMatch.</p>
                         </div>
                         <div id="browse-content" aria-busy="true">
                             <div class="grp" aria-hidden="true">
@@ -347,9 +349,9 @@
                     <div class="map-sheet mat" id="map-sheet">
                         <div class="grab" aria-hidden="true"></div>
                         <div class="map-legend">
-                            <span class="legend-item"><span class="legend-swatch legend-swatch--strong" aria-hidden="true"></span>Strong</span>
-                            <span class="legend-item"><span class="legend-swatch legend-swatch--fair" aria-hidden="true"></span>Fair</span>
-                            <span class="legend-item"><span class="legend-swatch legend-swatch--weak" aria-hidden="true"></span>Weak</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--strong" aria-hidden="true"></span>Strong match</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--fair" aria-hidden="true"></span>Fair match</span>
+                            <span class="legend-item"><span class="legend-swatch legend-swatch--weak" aria-hidden="true"></span>Weak match</span>
                             <span class="legend-item"><span class="legend-swatch legend-swatch--user" aria-hidden="true"></span>You</span>
                         </div>
                         <div id="map-selected" aria-live="polite">
@@ -399,7 +401,7 @@
                     </div>
 
                     <div class="dock">
-                        <button class="btn btn-primary btn-block" id="add-person-btn">Add a person</button>
+                        <button class="btn btn-primary btn-block" id="add-person-btn">Create another account</button>
                     </div>
                 </section>
 
@@ -422,11 +424,11 @@
                         </div>
                         <p class="step-note" id="step-note" hidden></p>
                         <div class="chip-group" id="step-content"></div>
-                        <button class="link-btn" id="skip-step-btn" style="align-self: flex-start">Skip for now</button>
+                        <button class="link-btn" id="skip-step-btn" style="align-self: flex-start">Skip this step</button>
                     </div>
 
                     <div class="dock" id="wizard-dock">
-                        <p class="foot" style="text-align: center; margin-bottom: 12px">Used only to filter results. Change it anytime in You.</p>
+                        <p class="foot" style="text-align: center; margin-bottom: 12px">Your answers only shape your matches. They save when you tap Save preferences.</p>
                         <button class="btn btn-primary btn-block" id="continue-btn">Continue</button>
                     </div>
 
@@ -451,11 +453,11 @@
                         </div>
                         <div class="screen-head">
                             <h1 class="screen-title">About FlavorMatch</h1>
-                            <p class="section-sub">A hybrid restaurant recommender built with Python.</p>
+                            <p class="section-sub">Find a place that fits your taste.</p>
                         </div>
                         <div class="about-card grp">
                             <h2>How it works</h2>
-                            <p>FlavorMatch combines <strong>collaborative filtering</strong> (what similar users liked) with <strong>content-based filtering</strong> (matching restaurant features to your preferences) into a single hybrid score. Restaurants are filtered by distance and ranked by their combined relevance.</p>
+                            <p>FlavorMatch scores each restaurant for you. The score goes up when similar people rated the restaurant well, and when it fits your cuisine, diet and budget. Restaurants are filtered by distance and ranked by their total score.</p>
                             <h2>Tech stack</h2>
                             <div class="tech-stack">
                                 <div class="tech-card"><span class="tech-icon" aria-hidden="true">⚡</span><h3>FastAPI</h3><p>REST API layer</p></div>
@@ -463,7 +465,8 @@
                                 <div class="tech-card"><span class="tech-icon" aria-hidden="true">📊</span><h3>Surprise</h3><p>SVD collaborative filtering</p></div>
                                 <div class="tech-card"><span class="tech-icon" aria-hidden="true">🐘</span><h3>PostgreSQL</h3><p>Persistent storage</p></div>
                             </div>
-                            <h2>Scoring formula</h2>
+                            <h2>Technical details</h2>
+                            <p>Scoring formula:</p>
                             <pre class="formula">score = α × (collab_pred / 5.0) + β × content_sim
 α = 0.6, β = 0.4
 Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
@@ -477,8 +480,9 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
 
                     <div class="order-sheet" id="order-sheet">
                         <div class="grab" aria-hidden="true"></div>
+                        <p class="foot" style="margin: 0 0 4px">Demo order</p>
                         <div class="row">
-                            <h1 class="title-2">Confirm order</h1>
+                            <h1 class="title-2">Confirm demo order</h1>
                             <button class="order-close" id="order-back" aria-label="Close">&times;</button>
                         </div>
                         <div class="grp" id="order-summary"></div>
@@ -504,7 +508,7 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
                         </div>
                         <h1>Order confirmed</h1>
                         <p class="foot" id="order-done-text"></p>
-                        <button class="btn btn-primary" id="back-to-matches">Done</button>
+                        <button class="btn btn-primary" id="back-to-matches">Back to matches</button>
                     </div>
                 </section>
             </main>
@@ -530,8 +534,8 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
                 <div class="modal">
                     <div class="modal-header">
                         <div>
-                            <h2>Add a person</h2>
-                            <span class="modal-sub">Create an account to get recommendations</span>
+                            <h2>Create another account</h2>
+                            <span class="modal-sub">You will be switched to this account.</span>
                         </div>
                         <button class="modal-close" id="register-close" aria-label="Close">&times;</button>
                     </div>
@@ -551,20 +555,24 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
                                     <input type="password" id="reg-password" class="form-input"
                                            placeholder="At least 8 characters" minlength="8"
                                            autocomplete="new-password" required />
-                                    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false">Show</button>
+                                    <button type="button" class="password-toggle icon-toggle" aria-label="Show password" aria-pressed="false">
+                                        <svg class="lock-closed" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg>
+                                        <svg class="lock-open" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="5" y="11" width="14" height="10" rx="3"></rect><path d="M8 11V8a4 4 0 017.5-2"></path></svg>
+                                    </button>
                                 </div>
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label for="reg-lat">Latitude</label>
+                                    <label for="reg-lat">Latitude (optional)</label>
                                     <input type="number" id="reg-lat" class="form-input" step="any" placeholder="-1.2833" />
                                 </div>
                                 <div class="form-group">
-                                    <label for="reg-lon">Longitude</label>
+                                    <label for="reg-lon">Longitude (optional)</label>
                                     <input type="number" id="reg-lon" class="form-input" step="any" placeholder="36.8167" />
                                 </div>
                             </div>
-                            <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create person</button>
+                            <p class="foot" style="margin: 0 0 12px 2px">Uses Nairobi if empty.</p>
+                            <button type="submit" class="btn btn-primary btn-block" id="register-submit">Create account</button>
                         </form>
                     </div>
                 </div>
@@ -574,8 +582,7 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
                 <div class="modal">
                     <div class="modal-header">
                         <div>
-                            <h2 id="modal-title">Restaurant</h2>
-                            <span class="modal-sub">Tap outside to close</span>
+                            <h2 id="modal-title">Loading restaurant…</h2>
                         </div>
                         <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
                     </div>
@@ -589,6 +596,6 @@ Cold start (&lt; 2 ratings): α = 0, β = 1</pre>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
             crossorigin=""></script>
-    <script src="/static/js/app.js?v=3"></script>
+    <script src="/static/js/app.js?v=4"></script>
 </body>
 </html>

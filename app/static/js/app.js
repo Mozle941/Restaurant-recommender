@@ -17,6 +17,7 @@ const state = {
     currentUser: null,
     deviceLocation: null,
     geoWatchId: null,
+    geoNoticeShown: false,
     matchReload: false,
     prefs: { preferred_cuisines: [], preferred_price_tiers: [], dietary_restrictions: [] },
 
@@ -50,7 +51,7 @@ function sessionToken() {
 
 /* ---------- Landing and auth ---------- */
 const AUTH_COPY = {
-    login: { title: 'Login', sub: '' },
+    login: { title: 'Log in', sub: '' },
     signup: { title: 'Create an account', sub: 'Tell us who you are and start finding meals.' },
     forgot: { title: 'Reset your password', sub: 'Enter your email and we will send you a link.' },
     reset: { title: 'Choose a new password', sub: 'Type a new password for your account.' },
@@ -75,7 +76,7 @@ function setAuthMode(mode) {
     const alt = mode === 'login' || mode === 'signup';
     $('#auth-alt').hidden = !alt;
     $('#auth-alt-text').textContent = mode === 'login' ? "Don't have an account?" : 'Already have an account?';
-    $('#auth-alt-btn').textContent = mode === 'login' ? 'Register' : 'Login';
+    $('#auth-alt-btn').textContent = mode === 'login' ? 'Create account' : 'Log in';
     $('#auth-hint').hidden = mode !== 'login' || !$('#auth-hint').innerHTML;
 }
 
@@ -146,6 +147,7 @@ function endSession(reason = '') {
     state.currentUserId = null;
     state.currentUser = null;
     state.deviceLocation = null;
+    state.geoNoticeShown = false;
     state.matchReload = false;
     updateLocationLabel();
     $$('.modal-overlay.active').forEach((el) => el.classList.remove('active'));
@@ -192,10 +194,10 @@ async function submitLogin(event) {
     try {
         enterApp(await postJson('/auth/login', { email, password }));
     } catch (e) {
-        showAuthError(e.message);
+        showAuthError(plainError(e, "Couldn't log you in. Check your connection, then try again."));
     }
     button.disabled = false;
-    button.textContent = 'Login';
+    button.textContent = 'Log in';
 }
 
 async function createAccount({ name, email, password, latitude = null, longitude = null }) {
@@ -224,7 +226,7 @@ async function submitSignup(event) {
         enterApp(session);
         toast(`Welcome, ${session.user.name}`);
     } catch (e) {
-        showAuthError(e.message);
+        showAuthError(plainError(e, "Couldn't create your account. Check your connection, then try again."));
     }
     button.disabled = false;
     button.textContent = 'Create account';
@@ -246,7 +248,7 @@ async function submitForgot(event) {
         $('#forgot-form').reset();
         showAuth('login', data.message, 'success');
     } catch (e) {
-        showAuthError(e.message);
+        showAuthError(plainError(e, "Couldn't send the reset link. Check your connection, then try again."));
     }
     button.disabled = false;
     button.textContent = 'Send reset link';
@@ -271,7 +273,7 @@ async function submitReset(event) {
         history.replaceState(null, '', location.pathname);
         showAuth('login', data.message, 'success');
     } catch (e) {
-        showAuthError(e.message);
+        showAuthError(plainError(e, "Couldn't change your password. Check your connection, then try again."));
     }
     button.disabled = false;
     button.textContent = 'Change password';
@@ -309,6 +311,12 @@ function toast(msg, type = 'success') {
     setTimeout(() => el.remove(), 3200);
 }
 
+function plainError(e, fallback) {
+    const msg = e && e.message ? e.message : '';
+    if (!msg || /failed to fetch|networkerror|load failed|HTTP \d+/i.test(msg)) return fallback;
+    return msg;
+}
+
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -336,7 +344,12 @@ function userPoint() {
 }
 
 function updateLocationLabel() {
-    $('#location-label').textContent = state.deviceLocation ? 'Your location' : LOCATION_LABEL;
+    const u = state.currentUser;
+    const hasSaved = u && u.latitude != null && u.longitude != null;
+    const label = state.deviceLocation
+        ? 'Your location'
+        : (hasSaved ? 'Your saved location' : LOCATION_LABEL);
+    $('#location-label').textContent = label;
 }
 
 function stopLocating() {
@@ -364,7 +377,15 @@ function locateUser(userId) {
             loadMatches({ reset: true });
             if (state.activeTab === 'map') updateMap();
         },
-        () => {},
+        () => {
+            if (state.currentUserId !== userId || state.geoNoticeShown) return;
+            state.geoNoticeShown = true;
+            const u = state.currentUser;
+            const hasSaved = u && u.latitude != null && u.longitude != null;
+            toast(hasSaved
+                ? 'Live location is off. Using your saved location.'
+                : 'Live location is off. Using Nairobi.', 'error');
+        },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
     );
 }
@@ -478,7 +499,7 @@ async function loadSession() {
     try {
         setCurrentUser(await api('/auth/me'));
     } catch (e) {
-        if (!e.sessionEnded) toast(`Could not load your account: ${e.message}`, 'error');
+        if (!e.sessionEnded) toast("Couldn't load your account. Check your connection, then try again.", 'error');
     }
 }
 
@@ -486,6 +507,7 @@ function setCurrentUser(user) {
     state.currentUserId = user.id;
     state.currentUser = user;
     state.deviceLocation = null;
+    state.geoNoticeShown = false;
     state.matchReload = false;
     updateLocationLabel();
 
@@ -511,7 +533,7 @@ async function loadPreferences() {
     try {
         state.prefs = await api(`/users/${state.currentUserId}/preferences`);
     } catch (e) {
-        toast(`Could not load preferences: ${e.message}`, 'error');
+        toast("Couldn't load your preferences. Check your connection, then try again.", 'error');
     }
 }
 
@@ -637,7 +659,7 @@ function renderMatches() {
             : `<div class="empty-state">
                 <div class="empty-icon" aria-hidden="true">🍽️</div>
                 <h3>No matches yet</h3>
-                <p>Add your preferences to get personalized picks.</p>
+                <p>Set your taste preferences in You to get picks.</p>
             </div>`;
     } else {
         const list = visibleMatches();
@@ -661,9 +683,9 @@ function renderMatches() {
     }
 
     button.disabled = state.isLoadingMatches || !state.matchHasMore;
-    button.textContent = state.isLoadingMatches ? 'Finding matches…' : 'Find my next match';
+    button.textContent = state.isLoadingMatches ? 'Loading matches…' : 'Show more matches';
     const count = $('#matches-count');
-    if (count) count.textContent = `${state.matches.length} of ${MATCH_MAX}`;
+    if (count) count.textContent = `Showing ${state.matches.length} of ${MATCH_MAX} picks`;
 }
 
 function renderMatchesLoading() {
@@ -673,7 +695,7 @@ function renderMatchesLoading() {
 
     const button = $('#find-match-btn');
     button.disabled = true;
-    button.textContent = 'Finding matches…';
+    button.textContent = 'Loading matches…';
 }
 
 async function loadMatches({ reset = false } = {}) {
@@ -705,7 +727,7 @@ async function loadMatches({ reset = false } = {}) {
         state.matchHasMore = data.length > 0 && state.matches.length < MATCH_MAX;
     } catch (e) {
         state.matchHasMore = false;
-        toast(`Could not load matches: ${e.message}`, 'error');
+        toast("Couldn't load your matches. Check your connection, then try again.", 'error');
     }
 
     state.isLoadingMatches = false;
@@ -767,7 +789,7 @@ async function loadRestaurants({ reset = false } = {}) {
         renderBrowse();
     } catch (e) {
         container.removeAttribute('aria-busy');
-        container.innerHTML = `<div class="empty-state"><h3>Could not load restaurants</h3><p>${escapeHtml(e.message)}</p></div>`;
+        container.innerHTML = `<div class="empty-state"><h3>Couldn't load restaurants</h3><p>Check your connection, then try again.</p></div>`;
     }
 
     state.isLoadingBrowse = false;
@@ -780,7 +802,7 @@ function renderBrowse() {
     container.innerHTML = '';
 
     if (!state.restaurants.length) {
-        container.innerHTML = '<div class="empty-state"><h3>No restaurants</h3></div>';
+        container.innerHTML = '<div class="empty-state"><h3>No restaurants</h3><p>No restaurants are in the catalog yet.</p></div>';
         return;
     }
 
@@ -798,7 +820,7 @@ function renderBrowse() {
     } else {
         const end = document.createElement('div');
         end.className = 'scroll-end';
-        end.textContent = `All ${state.browseTotal} restaurants loaded`;
+        end.textContent = `That's all ${state.browseTotal} restaurants`;
         container.appendChild(end);
     }
 }
@@ -833,7 +855,7 @@ function renderStars(rating, interactive = false) {
 async function showRestaurantDetail(restaurantId) {
     const overlay = $('#modal-overlay');
     const body = $('#modal-body');
-    $('#modal-title').textContent = 'Restaurant';
+    $('#modal-title').textContent = 'Loading restaurant…';
     body.innerHTML = modalSkeletonMarkup();
     overlay.classList.add('active');
     try {
@@ -844,7 +866,7 @@ async function showRestaurantDetail(restaurantId) {
             <p>${escapeHtml(r.description || 'No description available.')}</p>
             <div class="modal-card">
                 <div class="modal-detail-row"><span class="modal-detail-label">Cuisine</span><span class="modal-detail-value">${escapeHtml(r.cuisine_type)}</span></div>
-                <div class="modal-detail-row"><span class="modal-detail-label">Price tier</span><span class="modal-detail-value">${escapeHtml(r.price_tier)}</span></div>
+                <div class="modal-detail-row"><span class="modal-detail-label">Price tier ($)</span><span class="modal-detail-value">${escapeHtml(r.price_tier)}</span></div>
                 <div class="modal-detail-row"><span class="modal-detail-label">Dietary tags</span><span class="modal-detail-value">${escapeHtml((r.dietary_tags || []).join(', ') || 'None')}</span></div>
                 <div class="modal-detail-row"><span class="modal-detail-label">Average rating</span><span class="modal-detail-value" id="detail-rating"></span></div>
             </div>
@@ -854,7 +876,7 @@ async function showRestaurantDetail(restaurantId) {
             <div class="rating-section">
                 <h3>Rate this restaurant</h3>
                 <div id="rating-stars"></div>
-                <button class="btn btn-outline" id="submit-rating-btn">Submit rating</button>
+                <button class="btn btn-outline" id="submit-rating-btn">Save rating</button>
             </div>`;
 
         $('#detail-rating').appendChild(renderStars(r.average_rating || 0));
@@ -885,13 +907,13 @@ async function showRestaurantDetail(restaurantId) {
                 overlay.classList.remove('active');
                 await loadMatches({ reset: true });
             } catch (e) {
-                toast(`Could not save rating: ${e.message}`, 'error');
+                toast("Couldn't save your rating. Check your connection, then try again.", 'error');
             }
         });
 
     } catch (e) {
         overlay.classList.remove('active');
-        toast(`Could not open restaurant: ${e.message}`, 'error');
+        toast("Couldn't open this restaurant. Check your connection, then try again.", 'error');
     }
 }
 
@@ -1011,9 +1033,9 @@ const DIETARY_OPTIONS = [
 ];
 
 const PRICE_OPTIONS = [
-    { label: '$ · Budget', value: '$' },
+    { label: '$ · Inexpensive', value: '$' },
     { label: '$$ · Moderate', value: '$$' },
-    { label: '$$$ · Pricey', value: '$$$' },
+    { label: '$$$ · Expensive', value: '$$$' },
     { label: '$$$$ · Fine dining', value: '$$$$' },
 ];
 
@@ -1027,14 +1049,14 @@ const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true
 const WIZARD_STEPS = [
     { title: 'What do you like to eat?', hint: 'Pick the cuisines you enjoy.', key: 'cuisines', options: () => CUISINE_OPTIONS.map((c) => ({ label: c, value: c })) },
     { title: 'Any dietary needs?', hint: 'We’ll hide anything that doesn’t fit.', key: 'dietary', options: () => DIETARY_OPTIONS },
-    { title: 'What is your budget?', hint: 'Choose your usual price range.', key: 'prices', options: () => PRICE_OPTIONS },
+    { title: 'What price range do you like?', hint: 'Choose your usual price range.', key: 'prices', options: () => PRICE_OPTIONS },
     {
         title: 'How far will you go?',
-        hint: 'How far will you travel?',
+        hint: '',
         note: 'This distance filter only applies while the app is open. It is not saved to your account.',
         key: 'radius',
         options: () => [
-            { label: 'Nearby (5 km)', value: '5' },
+            { label: 'Within 5 km', value: '5' },
             { label: 'Within 10 km', value: '10' },
             { label: 'Within 25 km', value: '25' },
         ],
@@ -1075,6 +1097,9 @@ function renderWizardStep() {
     progress.querySelectorAll('i').forEach((seg, index) => seg.classList.toggle('on', index < wizard.step));
     $('#step-title').textContent = step.title;
     $('#step-hint').textContent = step.hint;
+    $('#step-hint').hidden = !step.hint;
+    $('#continue-btn').textContent = wizard.step === WIZARD_STEPS.length ? 'Save preferences' : 'Continue';
+    $('#skip-step-btn').hidden = wizard.step === WIZARD_STEPS.length;
     const note = $('#step-note');
     note.hidden = !step.note;
     note.textContent = step.note || '';
@@ -1109,7 +1134,7 @@ function renderWizardStep() {
 }
 
 async function savePreferences() {
-    if (!state.currentUserId) return;
+    if (!state.currentUserId) return false;
     const payload = {
         preferred_cuisines: [...wizard.draft.cuisines],
         preferred_price_tiers: [...wizard.draft.prices],
@@ -1124,8 +1149,10 @@ async function savePreferences() {
         await loadMatches({ reset: true });
         if (state.activeTab === 'map') updateMap();
         toast('Preferences saved');
+        return true;
     } catch (e) {
-        toast(`Could not save preferences: ${e.message}`, 'error');
+        toast("Couldn't save your preferences. Check your connection, then try again.", 'error');
+        return false;
     }
 }
 
@@ -1135,10 +1162,18 @@ async function nextWizardStep() {
         renderWizardStep();
         return;
     }
-    await savePreferences();
+    const saved = await savePreferences();
+    if (!saved) return;
     $('#wizard').hidden = true;
     $('#wizard-dock').hidden = true;
     $('#prefs-done').hidden = false;
+}
+
+function skipWizardStep() {
+    if (wizard.step < WIZARD_STEPS.length) {
+        wizard.step += 1;
+        renderWizardStep();
+    }
 }
 
 /* ---------- Profile ---------- */
@@ -1244,7 +1279,7 @@ function initOriginDropdown(root, actions) {
 /**
  * @param {{ label?: string, order: OrderDraft, onConfirm: OnConfirm, autoResetMs?: number, vibrateMs?: number }} options
  */
-function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, autoResetMs = 2500, vibrateMs = 22 }) {
+function createSlideToConfirm({ label = 'Slide to confirm demo order', order, onConfirm, autoResetMs = 2500, vibrateMs = 22 }) {
     const root = document.createElement('div');
     root.className = 'slide';
     root.setAttribute('role', 'slider');
@@ -1261,7 +1296,7 @@ function createSlideToConfirm({ label = 'Slide to confirm', order, onConfirm, au
                 <span class="slide-arrow"><svg width="24" height="24" viewBox="0 0 24 24" style="stroke-width: 2.2"><path d="M9 5l7 7-7 7"></path></svg></span><span class="slide-check">✓</span>
             </div>
         </div>
-        <button type="button" class="sr-only">Confirm order</button>`;
+        <button type="button" class="sr-only">Confirm demo order</button>`;
 
     const track = root.querySelector('.slide-track');
     const fill = root.querySelector('.slide-fill');
@@ -1396,14 +1431,14 @@ function openOrder(restaurant) {
     $('#order-sheet').hidden = false;
     $('#order-dock').hidden = false;
     $('#charge-note').hidden = false;
-    $('#charge-note').textContent = `You'll be charged ${PLACEHOLDER_TOTAL}. Sample amount.`;
+    $('#charge-note').textContent = `Demo total: ${PLACEHOLDER_TOTAL}. No payment will be taken.`;
     $('#order-confirmed').hidden = true;
 
     const host = $('#slide-slot');
     if (slide) slide.destroy();
     host.innerHTML = '';
     slide = createSlideToConfirm({
-        label: 'Slide to pay',
+        label: 'Slide to confirm demo order',
         order: {
             restaurantId: restaurant.id,
             name: restaurant.name,
@@ -1477,7 +1512,7 @@ document.addEventListener('DOMContentLoaded', () => {
         about: () => switchTab('about'),
         logout: logOut,
     });
-    $('#skip-step-btn').addEventListener('click', nextWizardStep);
+    $('#skip-step-btn').addEventListener('click', skipWizardStep);
     $('#continue-btn').addEventListener('click', nextWizardStep);
     $('#see-matches-btn').addEventListener('click', () => switchTab('matches'));
 
@@ -1509,10 +1544,10 @@ document.addEventListener('DOMContentLoaded', () => {
             setCurrentUser(session.user);
             toast(`Welcome, ${session.user.name}`);
         } catch (e) {
-            toast(e.message, 'error');
+            toast(plainError(e, "Couldn't create the account. Check your connection, then try again."), 'error');
         }
         button.disabled = false;
-        button.textContent = 'Create person';
+        button.textContent = 'Create account';
     });
 
     const detailOverlay = $('#modal-overlay');
