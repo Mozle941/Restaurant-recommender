@@ -826,24 +826,47 @@ function renderBrowse() {
 }
 
 /* ---------- Restaurant detail modal ---------- */
+const MODAL_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let detailReturnFocus = null;
+
+function closeRestaurantDetail() {
+    const overlay = $('#modal-overlay');
+    if (!overlay.classList.contains('active')) return;
+    overlay.classList.remove('active');
+    if (detailReturnFocus && detailReturnFocus.isConnected) detailReturnFocus.focus();
+    detailReturnFocus = null;
+}
+
+function setStarRating(el, value) {
+    el.dataset.rating = String(value);
+    el.querySelectorAll('.star').forEach((s, index) => {
+        const on = index < value;
+        s.textContent = on ? '★' : '☆';
+        s.classList.toggle('filled', on);
+        if (s.tagName === 'BUTTON') s.setAttribute('aria-pressed', String(index === value - 1));
+    });
+}
+
 function renderStars(rating, interactive = false) {
     const el = document.createElement('span');
     el.className = `stars${interactive ? ' stars-interactive' : ''}`;
     const full = Math.floor(rating || 0);
 
+    if (interactive) {
+        el.setAttribute('role', 'group');
+        el.setAttribute('aria-label', 'Your rating');
+    }
+
     for (let i = 1; i <= 5; i++) {
-        const star = document.createElement('span');
+        const star = document.createElement(interactive ? 'button' : 'span');
         star.className = `star${i <= full ? ' filled' : ''}`;
         star.textContent = i <= full ? '★' : '☆';
         if (interactive) {
+            star.type = 'button';
             star.dataset.value = String(i);
-            star.addEventListener('click', () => {
-                el.dataset.rating = String(i);
-                el.querySelectorAll('.star').forEach((s, index) => {
-                    s.textContent = index < i ? '★' : '☆';
-                    s.classList.toggle('filled', index < i);
-                });
-            });
+            star.setAttribute('aria-label', `Rate ${i} out of 5 stars`);
+            star.setAttribute('aria-pressed', 'false');
+            star.addEventListener('click', () => setStarRating(el, i));
         }
         el.appendChild(star);
     }
@@ -855,9 +878,11 @@ function renderStars(rating, interactive = false) {
 async function showRestaurantDetail(restaurantId) {
     const overlay = $('#modal-overlay');
     const body = $('#modal-body');
+    detailReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     $('#modal-title').textContent = 'Loading restaurant…';
     body.innerHTML = modalSkeletonMarkup();
     overlay.classList.add('active');
+    $('#modal-close').focus();
     try {
         const r = await api(`/restaurants/${restaurantId}`);
         $('#modal-title').textContent = r.name;
@@ -884,7 +909,7 @@ async function showRestaurantDetail(restaurantId) {
         $('#rating-stars').appendChild(interactive);
 
         $('#start-order-btn').addEventListener('click', () => {
-            overlay.classList.remove('active');
+            closeRestaurantDetail();
             openOrder(r);
         });
 
@@ -904,7 +929,7 @@ async function showRestaurantDetail(restaurantId) {
                     }),
                 });
                 toast('Rating saved');
-                overlay.classList.remove('active');
+                closeRestaurantDetail();
                 await loadMatches({ reset: true });
             } catch (e) {
                 toast("Couldn't save your rating. Check your connection, then try again.", 'error');
@@ -912,7 +937,7 @@ async function showRestaurantDetail(restaurantId) {
         });
 
     } catch (e) {
-        overlay.classList.remove('active');
+        closeRestaurantDetail();
         toast("Couldn't open this restaurant. Check your connection, then try again.", 'error');
     }
 }
@@ -1552,9 +1577,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const detailOverlay = $('#modal-overlay');
     detailOverlay.addEventListener('click', (event) => {
-        if (event.target === event.currentTarget) detailOverlay.classList.remove('active');
+        if (event.target === event.currentTarget) closeRestaurantDetail();
     });
-    $('#modal-close').addEventListener('click', () => detailOverlay.classList.remove('active'));
+    $('#modal-close').addEventListener('click', () => closeRestaurantDetail());
+    document.addEventListener('keydown', (event) => {
+        if (!detailOverlay.classList.contains('active')) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeRestaurantDetail();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const items = Array.from(detailOverlay.querySelectorAll(MODAL_FOCUSABLE))
+            .filter((el) => el.offsetParent !== null);
+        if (!items.length) {
+            event.preventDefault();
+            return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        const inside = detailOverlay.contains(document.activeElement);
+        if (event.shiftKey && (!inside || document.activeElement === first)) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+            event.preventDefault();
+            first.focus();
+        }
+    });
 
     $('#order-back').addEventListener('click', () => switchTab('matches'));
     $('#back-to-matches').addEventListener('click', () => switchTab('matches'));
