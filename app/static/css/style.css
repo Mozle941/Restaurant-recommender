@@ -862,7 +862,7 @@ body.tabbar-hidden .dock { bottom: calc(24px + env(safe-area-inset-bottom, 0px))
 /* ==============================
    About
    ============================== */
-.about-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.about-card { padding: 18px; display: flex; flex-direction: column; gap: 12px; flex-shrink: 0; }
 
 .about-card h2 { font-size: 16.5px; font-weight: 600; }
 .about-card p { color: var(--muted); font-size: 15px; line-height: 1.45; }
